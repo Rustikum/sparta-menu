@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+
+  <title>Меню — Кальянная «Дым»</title>
+  <meta name="description" content="Электронное меню кальянной «Дым»: закуски, основные блюда, десерты, напитки и кальяны с ценами.">
+
+  <meta name="theme-color" content="#0b0e14">
+  <link rel="icon" href="favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+  <!-- ================= ШАПКА ================= -->
+  <header class="header">
+    <div class="container header__inner">
+
+      <a href="index.html" class="logo">
+        <span class="logo__mark">Д</span>
+        <span class="logo__text">ДЫМ</span>
+      </a>
+
+      <nav class="nav" id="nav">
+        <a href="menu.html">Меню</a>
+        <a href="index.html#hookah">Кальянная</a>
+        <a href="index.html#contacts">Контакты</a>
+      </nav>
+
+      <button class="burger" id="burger" aria-label="Открыть меню" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+
+    </div>
+  </header>
+
+  <main>
+
+    <div class="container page-head">
+      <h1>Меню</h1>
+      <p>Кухня и кальяны. Цены в рублях, вес указан для готового блюда.</p>
+    </div>
+
+    <!-- ================= КАТЕГОРИИ ================= -->
+    <!-- Липкая панель: остаётся на экране при прокрутке,
+         чтобы можно было прыгать между разделами. -->
+    <nav class="cat-nav">
+      <div class="container cat-nav__inner">
+        <a href="#starters">Закуски</a>
+        <a href="#main">Основные блюда</a>
+        <a href="#desserts">Десерты</a>
+        <a href="#drinks">Напитки</a>
+        <a href="#hookah">Кальяны</a>
+      </div>
+    </nav>
+
+    <div class="container">
+
+      <!-- ================= ЗАКУСКИ ================= -->
+      <section class="menu-section" id="starters">
+
+        <div class="menu-section__head">
+          <h2 class="menu-section__title">Закуски</h2>
+          <span class="menu-section__count">2 блюда</span>
+        </div>
+
+        <!-- Одна карточка = один блок article.
+             Чтобы добавить блюдо: скопируй блок целиком и поменяй
+             картинку, название, цену, описание и вес. -->
+        <article class="dish-card">
+          <img class="dish-card__img" src="img/bruschetta.jpg" alt="Брускетта с томатами" width="400" height="400" loading="lazy">
+          <div class="dish-card__body">
+            <div class="dish-card__head">
+              <h3 class="dish-card__title">Брускетта с томатами</h3>
+              <span class="dish-card__price">390 ₽</span>
+            </div>
+            <p class="dish-card__desc">Хрустящий хлеб, спелые томаты, базилик и оливковое масло</p>
+            <div class="dish-card__meta">
+              <span class="tag tag--hit">Популярное</span>
+              <span class="dish-card__weight">180 г</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="dish-card">
+          <img class="dish-card__img" src="img/burrata.jpg" alt="Буррата" width="400" height="400" loading="lazy">
+          <div class="dish-card__body">
+            <div class="dish-card__head">
+              <h3 class="dish-card__title">Буррата</h3>
+              <span class="dish-card__price">650 ₽</span>
+            </div>
+            <p class="dish-card__desc">Нежная буррата, томаты черри и соус песто</p>
+            <div class="dish-card__meta">
+              <span class="tag tag--new">Новинка</span>
+              <span class="dish-card__weight">220 г</span>
+            </div>
+          </div>
+        </article>
+
+      </section>
+
+      <!-- ================= ОСНОВНЫЕ БЛЮДА ================= -->
+      <section class="menu-section" id="main">
+
+        <div class="menu-section__head">
+          <h2 class="menu-section__title">Основные блюда</h2>
+          <span class="menu-section__count">3 блюда</span>
+        </div>
+
+        <article class="dish-card">
+          <img class="dish-card__img" src="img/pasta.jpg" alt="Паста с грибами" width="400" height="400" loading="lazy">
+          <div class="dish-card__body">
+            <div class="dish-card__head">
+              <h3 class="dish-card__title">Паста с грибами</h3>
+              <span class="dish-card__price">790 ₽</span>
+            </div>
+            <p class="dish-card__desc">Сливочный соус, шампиньоны, пармезан и свежая зелень</p>
+            <div class="dish-card__meta">
+              <span class="tag tag--hit">Популярное</span>
+              <span class="dish-card__weight">320 г</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="dish-card">
+          <img class="dish-card__img" src="img/steak.jpg" alt="Стейк на углях" width="400" height="400" loading="lazy">
+          <div class="dish-card__body">
+            <div class="dish-card__head">
+              <h3 class="dish-card__title">Стейк на углях</h3>
+              <span class="dish-card__price">1 490 ₽</span>
+            </div>
+            <p class="dish-card__desc">Мраморная говядина, печёный лук, соус из чёрного перца</p>
+            <div class="dish-card__meta">
+              <span class="dish-card__weight">250 г</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="dish-card">
+          <img class="dish-card__img" src="img/veg.jpg" alt="Овощи на гриле" width="400" height="400" loading="lazy">
+          <div class="dish-card__body">
+            <div class="dish-card__head">
+              <h3 class="dish-card__title">Овощи на гриле</h3>
+              <span class="dish-card__price">590 ₽</span>
+            </div>
+            <p class="dish-card__desc">Баклажан, перец, томаты и зелёный соус</p>
+            <div class="dish-card__meta">
+              <span class="tag tag--veg">Вегетарианское</span>
+              <span class="dish-card__weight">280 г</span>
+            </div>
+          </div>
+        </article>
+
+      </section>
+
+      <!-- ================= ДЕСЕРТЫ ================= -->
+      <section class="menu-section" id="desserts">
+
+        <div class="menu-section__head">
+          <h2 class="menu-section__title">Десерты</h2>
+          <span class="menu-section__count">2 блюда</span>
+        </div>
+
+        <article class="dish-card">
+          <img class="dish-card__img" src="img/honeycake.jpg" alt="Медовик" width="400" height="400" loading="lazy">
+          <div class="dish-card__body">
+            <div class="dish-card__head">
+              <h3 class="dish-card__title">Медовик</h3>
+              <span class="dish-card__price">390 ₽</span>
+            </div>
+            <p class="dish-card__desc">Классический, с домашней сметаной</p>
+            <div class="dish-card__meta">
+              <span class="dish-card__weight">140 г</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="dish-card">
+          <img class="dish-card__img" src="img/baklava.jpg" alt="Пахлава" width="400" height="400" loading="lazy">
+          <div class="dish-card__body">
+            <div class="dish-card__head">
+              <h3 class="dish-card__title">Пахлава</h3>
+              <span class="dish-card__price">350 ₽</span>
+            </div>
+            <p class="dish-card__desc">Грецкий орех, мёд и фисташка</p>
+            <div class="dish-card__meta">
+              <span class="dish-card__weight">120 г</span>
+            </div>
+          </div>
+        </article>
+
+      </section>
+
+      <!-- ================= НАПИТКИ ================= -->
+      <section class="menu-section" id="drinks">
+
+        <div class="menu-section__head">
+          <h2 class="menu-section__title">Напитки</h2>
+          <span class="menu-section__count">2 блюда</span>
+        </div>
+
+        <article class="dish-card">
+          <img class="dish-card__img" src="img/tea.jpg" alt="Чай на песке" width="400" height="400" loading="lazy">
+          <div class="dish-card__body">
+            <div class="dish-card__head">
+              <h3 class="dish-card__title">Чай на песке</h3>
+              <span class="dish-card__price">450 ₽</span>
+            </div>
+            <p class="dish-card__desc">Чёрный с чабрецом, стеклянный чайник, на двоих</p>
+            <div class="dish-card__meta">
+              <span class="tag tag--hit">Популярное</span>
+              <span class="dish-card__weight">600 мл</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="dish-card">
+          <img class="dish-card__img" src="img/lemonade.jpg" alt="Домашний лимонад" width="400" height="400" loading="lazy">
+          <div class="dish-card__body">
+            <div class="dish-card__head">
+              <h3 class="dish-card__title">Домашний лимонад</h3>
+              <span class="dish-card__price">290 ₽</span>
+            </div>
+            <p class="dish-card__desc">Тархун, имбирь или облепиха</p>
+            <div class="dish-card__meta">
+              <span class="dish-card__weight">400 мл</span>
+            </div>
+          </div>
+        </article>
+
+      </section>
+
+      <!-- ================= КАЛЬЯНЫ ================= -->
+      <section class="menu-section" id="hookah">
+
+        <div class="menu-section__head">
+          <h2 class="menu-section__title">Кальяны</h2>
+          <span class="menu-section__count">2 позиции</span>
+        </div>
+
+        <article class="dish-card">
+          <img class="dish-card__img" src="img/hookah-1.jpg" alt="Кальян классический" width="400" height="400" loading="lazy">
+          <div class="dish-card__body">
+            <div class="dish-card__head">
+              <h3 class="dish-card__title">Классический</h3>
+              <span class="dish-card__price">890 ₽</span>
+            </div>
+            <p class="dish-card__desc">На выбор: дыня, виноград, мята или яблоко</p>
+            <div class="dish-card__meta">
+              <span class="tag tag--hit">Популярное</span>
+              <span class="dish-card__weight">на кокосовом угле</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="dish-card">
+          <img class="dish-card__img" src="img/hookah-2.jpg" alt="Авторский микс" width="400" height="400" loading="lazy">
+          <div class="dish-card__body">
+            <div class="dish-card__head">
+              <h3 class="dish-card__title">Авторский микс</h3>
+              <span class="dish-card__price">1 190 ₽</span>
+            </div>
+            <p class="dish-card__desc">Состав подбирает мастер под ваш вкус</p>
+            <div class="dish-card__meta">
+              <span class="tag tag--new">Новинка</span>
+              <span class="dish-card__weight">крепкий или лёгкий</span>
+            </div>
+          </div>
+        </article>
+
+      </section>
+
+    </div>
+
+  </main>
+
+  <!-- ================= ПОДВАЛ ================= -->
+  <footer class="footer">
+    <div class="container footer__inner">
+
+      <div>
+        <p class="footer__logo">ДЫМ</p>
+        <p class="footer__small">Кальянная и кухня</p>
+      </div>
+
+      <nav class="footer__nav">
+        <a href="menu.html">Меню</a>
+        <a href="index.html#hookah">Кальянная</a>
+        <a href="index.html#contacts">Контакты</a>
+      </nav>
+
+      <p class="footer__small">
+        &copy; <span id="year">2026</span> Дым. Все права защищены.
+      </p>
+
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
