@@ -1,6 +1,6 @@
 /* =========================================================
    style.css — СПАРТА ЛАУНЖ
-   ИСПРАВЛЕНО: шапка и категории теперь надежно прилипают вверху.
+   Палитра: тёмно-зелёный, бирюза, дерево, золото.
    ========================================================= */
 
 :root {
@@ -36,7 +36,6 @@ html {
   scroll-behavior: smooth;
   scroll-padding-top: calc(var(--topbar-height) + var(--cats-height) + env(safe-area-inset-top, 0px) + 10px);
   -webkit-text-size-adjust: 100%;
-  /* ВАЖНО: overflow-x: clip не ломает position: sticky, в отличие от hidden */
   overflow-x: clip; 
 }
 
@@ -45,7 +44,7 @@ body {
   color: var(--text);
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
-  overflow-x: clip; /* Тоже меняем на clip */
+  overflow-x: clip;
   -webkit-tap-highlight-color: transparent;
   background-color: var(--green);
   background-image:
@@ -79,7 +78,7 @@ p { color: var(--muted); }
 .topbar {
   position: sticky;
   top: 0;
-  z-index: 100; /* Поднимаем выше */
+  z-index: 100;
   background: rgba(8, 19, 15, 0.94);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
@@ -137,9 +136,8 @@ p { color: var(--muted); }
 /* ПАНЕЛЬ КАТЕГОРИЙ */
 .cats {
   position: sticky;
-  /* Прилипает ровно под логотипом */
   top: calc(var(--topbar-height) + env(safe-area-inset-top, 0px));
-  z-index: 90; /* Чуть ниже логотипа */
+  z-index: 90;
   background: rgba(8, 19, 15, 0.96);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
@@ -187,7 +185,6 @@ p { color: var(--muted); }
 /* РАЗДЕЛ МЕНЮ */
 .cat {
   padding: 34px 0 6px;
-  /* Отступ привязки (если перейдут по прямой ссылке) */
   scroll-margin-top: calc(var(--topbar-height) + var(--cats-height) + env(safe-area-inset-top, 0px) + 10px);
 }
 
@@ -282,7 +279,7 @@ p { color: var(--muted); }
   text-align: right;
 }
 
-/* МЕТКИ */
+/* МЕТКИ (если понадобятся) */
 .tag { font-size: 11px; letter-spacing: 0.3px; padding: 2px 8px; border-radius: 100px; white-space: nowrap; }
 .tag--hit { color: var(--gold-light); background: var(--gold-soft); }
 .tag--new { color: #7fd3b8; background: var(--teal-soft); }
@@ -324,7 +321,7 @@ p { color: var(--muted); }
 /* АДАПТАЦИЯ ПОД ТЕЛЕФОН */
 @media (max-width: 700px) {
   :root {
-    --topbar-height: 54px; /* Уменьшаем высоту шапки на мобильных */
+    --topbar-height: 54px;
     --cats-height: 53px;
   }
 

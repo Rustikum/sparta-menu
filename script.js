@@ -20,11 +20,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const targetSection = document.querySelector(targetId);
         
         if (targetSection) {
-          // Считываем реальную высоту липких шапок
           const topbarHeight = topbar ? topbar.offsetHeight : 0;
           const catsHeight = catsNav ? catsNav.offsetHeight : 0;
-          
-          // Добавляем 10px для красивого зазора над заголовком
           const offset = topbarHeight + catsHeight + 10; 
 
           const elementPosition = targetSection.getBoundingClientRect().top;
@@ -51,7 +48,6 @@ document.addEventListener('DOMContentLoaded', () => {
           const isActive = link.getAttribute('href') === '#' + id;
           link.classList.toggle('is-active', isActive);
 
-          // Автоматически прокручиваем меню категорий, чтобы активная кнопка была по центру
           if (isActive && catsContainer) {
             const linkLeft = link.offsetLeft;
             const linkWidth = link.offsetWidth;
@@ -65,7 +61,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
       });
     }, {
-      // Настраиваем зону, чтобы раздел считался активным, когда он выходит из-под шапок
       rootMargin: '-130px 0px -60% 0px',
       threshold: 0
     });
