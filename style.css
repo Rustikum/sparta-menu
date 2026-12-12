@@ -1,6 +1,5 @@
 /* =========================================================
    style.css — СПАРТА ЛАУНЖ
-   Палитра: тёмно-зелёный, бирюза, дерево, золото.
    ========================================================= */
 
 :root {
@@ -52,7 +51,7 @@ body {
   background-attachment: fixed;
 }
 
-h1, h2, h3, .brand {
+h1, h2, h3, .brand__name {
   font-family: Georgia, "Times New Roman", serif;
   font-weight: 400;
   line-height: 1.22;
@@ -73,7 +72,7 @@ p { color: var(--muted); }
   padding-right: max(20px, env(safe-area-inset-right));
 }
 
-/* ШАПКА (ЛОГОТИП) */
+/* ШАПКА */
 .topbar {
   position: sticky;
   top: 0;
@@ -94,10 +93,11 @@ p { color: var(--muted); }
   height: var(--topbar-height);
 }
 
+/* Обновленный логотип */
 .brand {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
   color: var(--text);
   min-height: 44px;
   flex-shrink: 0;
@@ -105,26 +105,34 @@ p { color: var(--muted); }
 
 .brand:hover { color: var(--text); }
 
-.brand__mark {
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--gold);
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  color: var(--gold);
-  font-size: 15px;
+.brand__logo {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
   flex-shrink: 0;
+  border-radius: 6px; 
+  /* Если картинка с белым фоном, border-radius сделает её аккуратной */
 }
 
-.brand__name { font-size: 17px; letter-spacing: 2.5px; white-space: nowrap; }
+.brand__text-wrap {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.brand__name { 
+  font-size: 17px; 
+  letter-spacing: 2.5px; 
+  white-space: nowrap; 
+  line-height: 1.1;
+}
+
 .brand__sub {
-  display: block;
   font-family: system-ui, sans-serif;
   font-size: 9px;
   letter-spacing: 3px;
   color: var(--muted);
-  margin-top: 1px;
+  line-height: 1.1;
 }
 
 .topbar__meta { display: flex; align-items: center; gap: 18px; font-size: 13.5px; }
@@ -222,7 +230,7 @@ p { color: var(--muted); }
   padding: 11px;
   margin-top: 12px;
   transition: border-color 0.25s, transform 0.25s;
-  cursor: pointer; /* Показываем, что на карточку можно нажать */
+  cursor: pointer;
 }
 
 .card__img {
@@ -232,7 +240,7 @@ p { color: var(--muted); }
   border-radius: 10px;
   object-fit: cover;
   background: #0a1a15;
-  pointer-events: none; /* Клик обрабатывается на карточке, а не на картинке */
+  pointer-events: none;
 }
 
 .card__body { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 5px; }
@@ -318,7 +326,7 @@ p { color: var(--muted); }
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.9);
-  z-index: 9999; /* Максимальный приоритет */
+  z-index: 9999;
   display: none;
   align-items: center;
   justify-content: center;
@@ -371,7 +379,6 @@ p { color: var(--muted); }
   color: #000;
 }
 
-/* Блокировка скролла */
 body.lightbox-open {
   overflow: hidden;
 }
@@ -390,7 +397,10 @@ body.lightbox-open {
 
   .topbar__addr { display: none; }
   .topbar__meta { gap: 0; }
+  
+  .brand__logo { width: 32px; height: 32px; }
   .brand__name { font-size: 15px; letter-spacing: 2px; }
+  .brand__sub { font-size: 8px; letter-spacing: 2.5px; }
 
   .card__img { width: 92px; height: 92px; }
   .card__name { font-size: 15.5px; }
