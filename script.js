@@ -1,9 +1,9 @@
 /* =========================================================
    script.js — СПАРТА ЛАУНЖ
-   Загрузка меню из Google Таблиц + обработка ссылок на фото
+   Мгновенная подсветка при клике + плавная прокрутка
    ========================================================= */
 
-// ⚠️ СЮДА ВСТАВЬТЕ ССЫЛКУ ИЗ ВАШЕЙ ОПУБЛИКОВАННОЙ ТАБЛИЦЫ ⚠️
+// ⚠️ ВСТАВЬТЕ СЮДА ССЫЛКУ НА ВАШУ ОПУБЛИКОВАННУЮ ТАБЛИЦУ ⚠️
 const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTX-6I2upryoFacmKoA8jaO1DrbMpbdNG_uGM-jNJsbJzzptfkI-YCQPkYZ2GCDFgNoL5NuEY0_tL7i/pub?output=csv";
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -12,49 +12,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
   fetch(CSV_URL)
     .then(response => {
-      if (!response.ok) {
-        throw new Error("Ошибка сети: " + response.status);
-      }
+      if (!response.ok) throw new Error("Ошибка сети: " + response.status);
       return response.text();
     })
     .then(csvText => {
-      // Проверка, не отдал ли Google вместо CSV обычную страницу
       if (csvText.includes("<!DOCTYPE html>")) {
         alert("ОШИБКА: Вы опубликовали таблицу как 'Веб-страницу'. Нужно выбрать формат CSV!");
         return;
       }
-
       const menuData = parseCSV(csvText);
       renderMenu(menuData);
     })
     .catch(error => {
       console.error("ОШИБКА:", error);
       if (loadingDiv) loadingDiv.innerHTML = 'Не удалось загрузить меню. Обновите страницу.';
-      alert("Не удалось загрузить меню! Проверьте консоль (F12). Ошибка: " + error.message);
     });
 });
 
 // Вспомогательная функция: делает ссылку на картинку
 function getImageUrl(imageField) {
-  if (!imageField) return ''; // Если поле пустое
-
-  // Если это ссылка (начинается с http)
+  if (!imageField) return '';
   if (imageField.startsWith('http')) {
-    // Проверяем, похоже ли это на ссылку Google Диска
-    // Извлекаем ID файла из ссылок вида /file/d/ID/view или ?id=ID
     const match = imageField.match(/(?:id=|\/d\/)([a-zA-Z0-9_-]+)/);
-    
-    if (match && match[1]) {
-      const fileId = match[1];
-      // Возвращаем прямую ссылку на миниатюру Google Диска (ширина 1000px для хорошего качества)
-      return `https://drive.google.com/thumbnail?id=${fileId}&sz=w1000`;
-    }
-    
-    // Если это прямая ссылка на другую картинку из интернета
+    if (match && match[1]) return `https://drive.google.com/thumbnail?id=${match[1]}&sz=w1000`;
     return imageField;
   }
-
-  // Если там просто имя файла (например, "steak.jpg"), берем его из папки img
   return `img/${imageField}`;
 }
 
@@ -113,13 +95,11 @@ function renderMenu(data) {
   for (const [catName, items] of Object.entries(grouped)) {
     const catId = 'cat-' + catIndex++;
     
-    // Кнопка навигации
     const navLink = document.createElement('a');
     navLink.href = '#' + catId;
     navLink.textContent = catName;
     catsContainer.appendChild(navLink);
 
-    // Секция с блюдами
     const section = document.createElement('section');
     section.className = 'cat';
     section.id = catId;
@@ -134,7 +114,6 @@ function renderMenu(data) {
       const imageSrc = getImageUrl(item.image);
 
       if (imageSrc) {
-        // Карточка с фото (ссылка или файл)
         section.innerHTML += `
           <article class="card">
             <img class="card__img" src="${imageSrc}" alt="${item.name}" loading="lazy">
@@ -149,7 +128,6 @@ function renderMenu(data) {
           </article>
         `;
       } else {
-        // Компактная строка без фото
         section.innerHTML += `
           <div class="row">
             <div class="row__main">
@@ -177,14 +155,36 @@ function initUI() {
   const topbar = document.querySelector('.topbar');
   const catsNav = document.querySelector('.cats');
 
-  // Плавная прокрутка
+  // Флаг: если true — значит мы сейчас сами плавно скроллим, и фоновый скрипт не должен мешать
+  let isAutoScrolling = false;
+
+  // 1. Обработка клика
   catLinks.forEach(link => {
     link.addEventListener('click', function(e) {
       const targetId = this.getAttribute('href');
       if (targetId && targetId.startsWith('#')) {
         e.preventDefault(); 
         const targetSection = document.querySelector(targetId);
+        
         if (targetSection) {
+          // Мгновенно подсвечиваем нужную кнопку
+          catLinks.forEach(l => l.classList.remove('is-active'));
+          this.classList.add('is-active');
+
+          // Мгновенно центрируем кнопку в панели
+          const linkLeft = this.offsetLeft;
+          const linkWidth = this.offsetWidth;
+          const containerWidth = catsContainer.offsetWidth;
+          catsContainer.scrollTo({
+            left: linkLeft - (containerWidth / 2) + (linkWidth / 2),
+            behavior: 'smooth'
+          });
+
+          // Выключаем фоновое отслеживание на 800мс (пока летим к разделу)
+          isAutoScrolling = true;
+          setTimeout(() => { isAutoScrolling = false; }, 800);
+
+          // Выполняем прокрутку страницы
           const topbarHeight = topbar ? topbar.offsetHeight : 0;
           const catsHeight = catsNav ? catsNav.offsetHeight : 0;
           const offset = topbarHeight + catsHeight + 10; 
@@ -196,28 +196,55 @@ function initUI() {
     });
   });
 
-  // Подсветка активной категории
-  if (catLinks.length > 0 && sections.length > 0 && 'IntersectionObserver' in window) {
-    const observer = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (!entry.isIntersecting) return;
-        const id = entry.target.getAttribute('id');
-        catLinks.forEach(function (link) {
-          const isActive = link.getAttribute('href') === '#' + id;
-          link.classList.toggle('is-active', isActive);
-          if (isActive && catsContainer) {
-            const linkLeft = link.offsetLeft;
-            const linkWidth = link.offsetWidth;
-            const containerWidth = catsContainer.offsetWidth;
-            catsContainer.scrollTo({ left: linkLeft - (containerWidth / 2) + (linkWidth / 2), behavior: 'smooth' });
+  // 2. Умная подсветка при ручной прокрутке
+  if (catLinks.length > 0 && sections.length > 0) {
+    const updateActiveCategory = () => {
+      // Если мы сейчас летим по клику — не вмешиваемся
+      if (isAutoScrolling) return;
+
+      let currentId = '';
+      const offset = 140; 
+
+      // Проверка низа страницы (для последней категории)
+      const isAtBottom = (window.innerHeight + window.scrollY) >= (document.body.offsetHeight - 50);
+      
+      if (isAtBottom) {
+        if (sections.length > 0) currentId = sections[sections.length - 1].getAttribute('id');
+      } else {
+        sections.forEach(section => {
+          const sectionTop = section.getBoundingClientRect().top;
+          if (sectionTop <= offset) {
+            currentId = section.getAttribute('id');
           }
         });
+      }
+
+      catLinks.forEach(link => {
+        const isActive = link.getAttribute('href') === '#' + currentId;
+        link.classList.toggle('is-active', isActive);
+
+        if (isActive && catsContainer) {
+          const linkLeft = link.offsetLeft;
+          const linkWidth = link.offsetWidth;
+          const containerWidth = catsContainer.offsetWidth;
+          catsContainer.scrollTo({
+            left: linkLeft - (containerWidth / 2) + (linkWidth / 2),
+            behavior: 'smooth'
+          });
+        }
       });
-    }, { rootMargin: '-130px 0px -60% 0px', threshold: 0 });
-    sections.forEach(section => observer.observe(section));
+    };
+
+    let isScrolling;
+    window.addEventListener('scroll', () => {
+      window.clearTimeout(isScrolling);
+      isScrolling = setTimeout(updateActiveCategory, 50);
+    }, false);
+    
+    updateActiveCategory();
   }
 
-  // ЛАЙТБОКС (увеличение фото)
+  // 3. ЛАЙТБОКС
   const lightbox = document.getElementById('lightbox');
   const lightboxImg = document.getElementById('lightboxImg');
   const lightboxClose = document.getElementById('lightboxClose');
