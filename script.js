@@ -1,6 +1,6 @@
 /* =========================================================
    script.js — СПАРТА ЛАУНЖ
-   Мгновенная подсветка при клике + плавная прокрутка
+   Мгновенная подсветка при клике + точная подсветка при скролле
    ========================================================= */
 
 // ⚠️ ВСТАВЬТЕ СЮДА ССЫЛКУ НА ВАШУ ОПУБЛИКОВАННУЮ ТАБЛИЦУ ⚠️
@@ -155,7 +155,6 @@ function initUI() {
   const topbar = document.querySelector('.topbar');
   const catsNav = document.querySelector('.cats');
 
-  // Флаг: если true — значит мы сейчас сами плавно скроллим, и фоновый скрипт не должен мешать
   let isAutoScrolling = false;
 
   // 1. Обработка клика
@@ -167,11 +166,9 @@ function initUI() {
         const targetSection = document.querySelector(targetId);
         
         if (targetSection) {
-          // Мгновенно подсвечиваем нужную кнопку
           catLinks.forEach(l => l.classList.remove('is-active'));
           this.classList.add('is-active');
 
-          // Мгновенно центрируем кнопку в панели
           const linkLeft = this.offsetLeft;
           const linkWidth = this.offsetWidth;
           const containerWidth = catsContainer.offsetWidth;
@@ -180,11 +177,9 @@ function initUI() {
             behavior: 'smooth'
           });
 
-          // Выключаем фоновое отслеживание на 800мс (пока летим к разделу)
           isAutoScrolling = true;
           setTimeout(() => { isAutoScrolling = false; }, 800);
 
-          // Выполняем прокрутку страницы
           const topbarHeight = topbar ? topbar.offsetHeight : 0;
           const catsHeight = catsNav ? catsNav.offsetHeight : 0;
           const offset = topbarHeight + catsHeight + 10; 
@@ -196,25 +191,31 @@ function initUI() {
     });
   });
 
-  // 2. Умная подсветка при ручной прокрутке
+  // 2. Точная подсветка при прокрутке
   if (catLinks.length > 0 && sections.length > 0) {
+    
     const updateActiveCategory = () => {
-      // Если мы сейчас летим по клику — не вмешиваемся
       if (isAutoScrolling) return;
 
       let currentId = '';
-      const offset = 140; 
+      const topbarHeight = topbar ? topbar.offsetHeight : 0;
+      const catsHeight = catsNav ? catsNav.offsetHeight : 0;
+      // Отступ равен высоте шапки + небольшой запас, чтобы срабатывало ровно при касании
+      const offset = topbarHeight + catsHeight + 5; 
 
-      // Проверка низа страницы (для последней категории)
       const isAtBottom = (window.innerHeight + window.scrollY) >= (document.body.offsetHeight - 50);
       
       if (isAtBottom) {
         if (sections.length > 0) currentId = sections[sections.length - 1].getAttribute('id');
       } else {
         sections.forEach(section => {
-          const sectionTop = section.getBoundingClientRect().top;
-          if (sectionTop <= offset) {
-            currentId = section.getAttribute('id');
+          const head = section.querySelector('.cat__head');
+          if (head) {
+            // Проверяем позицию самого заголовка, а не всего блока с отступами
+            const headTop = head.getBoundingClientRect().top;
+            if (headTop <= offset) {
+              currentId = section.getAttribute('id');
+            }
           }
         });
       }
@@ -235,12 +236,19 @@ function initUI() {
       });
     };
 
-    let isScrolling;
+    // Используем requestAnimationFrame для мгновенной реакции на скролл без задержек
+    let ticking = false;
     window.addEventListener('scroll', () => {
-      window.clearTimeout(isScrolling);
-      isScrolling = setTimeout(updateActiveCategory, 50);
-    }, false);
+      if (!ticking) {
+        window.requestAnimationFrame(() => {
+          updateActiveCategory();
+          ticking = false;
+        });
+        ticking = true;
+      }
+    }, { passive: true });
     
+    // Инициализация при загрузке
     updateActiveCategory();
   }
 
