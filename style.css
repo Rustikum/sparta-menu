@@ -93,7 +93,6 @@ p { color: var(--muted); }
   height: var(--topbar-height);
 }
 
-/* Обновленный логотип */
 .brand {
   display: flex;
   align-items: center;
@@ -111,7 +110,6 @@ p { color: var(--muted); }
   object-fit: contain;
   flex-shrink: 0;
   border-radius: 6px; 
-  /* Если картинка с белым фоном, border-radius сделает её аккуратной */
 }
 
 .brand__text-wrap {
@@ -159,6 +157,7 @@ p { color: var(--muted); }
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain; /* Запрет "резинки" при свайпе */
 }
 
 .cats__inner::after { content: ""; flex: 0 0 16px; }
@@ -229,8 +228,18 @@ p { color: var(--muted); }
   border-radius: var(--radius);
   padding: 11px;
   margin-top: 12px;
-  transition: border-color 0.25s, transform 0.25s;
   cursor: pointer;
+}
+
+/* Транзишен только для мыши */
+@media (hover: hover) and (pointer: fine) {
+  .card {
+    transition: border-color 0.25s, transform 0.25s;
+  }
+  .card:hover {
+    border-color: rgba(43, 138, 120, 0.55);
+    transform: translateY(-2px);
+  }
 }
 
 .card__img {
@@ -415,13 +424,6 @@ body.lightbox-open {
   .card__desc { font-size: 12px; }
   .card__price { font-size: 12.5px; padding: 2px 8px; }
   .row__weight { display: none; }
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .card:hover {
-    border-color: rgba(43, 138, 120, 0.55);
-    transform: translateY(-2px);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

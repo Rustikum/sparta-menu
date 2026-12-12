@@ -1,6 +1,6 @@
 /* =========================================================
    script.js — СПАРТА ЛАУНЖ
-   Мгновенная подсветка при клике + точная подсветка при скролле
+   Идеальная подсветка + моментальная загрузка
    ========================================================= */
 
 // ⚠️ ВСТАВЬТЕ СЮДА ССЫЛКУ НА ВАШУ ОПУБЛИКОВАННУЮ ТАБЛИЦУ ⚠️
@@ -29,7 +29,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-// Вспомогательная функция: делает ссылку на картинку
+// Функция ссылки на картинку
 function getImageUrl(imageField) {
   if (!imageField) return '';
   if (imageField.startsWith('http')) {
@@ -116,7 +116,7 @@ function renderMenu(data) {
       if (imageSrc) {
         section.innerHTML += `
           <article class="card">
-            <img class="card__img" src="${imageSrc}" alt="${item.name}" loading="lazy">
+            <img class="card__img" src="${imageSrc}" alt="${item.name}" loading="lazy" decoding="async">
             <div class="card__body">
               <div class="card__top">
                 <h3 class="card__name">${item.name}</h3>
@@ -155,20 +155,92 @@ function initUI() {
   const topbar = document.querySelector('.topbar');
   const catsNav = document.querySelector('.cats');
 
-  let isAutoScrolling = false;
+  if (catLinks.length === 0) return;
 
-  // 1. Обработка клика
+  let isAutoScrolling = false;
+  let scrollTimeout;
+
+  const updateActiveCategory = () => {
+    // Если мы сейчас сами летим к категории (после клика), ничего не меняем
+    if (isAutoScrolling) return;
+
+    let currentId = '';
+    const topbarHeight = topbar ? topbar.offsetHeight : 0;
+    const catsHeight = catsNav ? catsNav.offsetHeight : 0;
+    const offset = topbarHeight + catsHeight + 15; // Отступ от верха экрана
+
+    // Проверяем, докрутил ли пользователь до самого низа страницы
+    const isAtBottom = (window.innerHeight + window.scrollY) >= (document.body.offsetHeight - 50);
+
+    if (isAtBottom) {
+      currentId = sections[sections.length - 1].getAttribute('id');
+    } else {
+      // Ищем раздел, заголовок которого пересек линию отсечения сверху
+      sections.forEach(section => {
+        const head = section.querySelector('.cat__head');
+        if (head) {
+          const headTop = head.getBoundingClientRect().top;
+          if (headTop <= offset) {
+            currentId = section.getAttribute('id');
+          }
+        }
+      });
+    }
+
+    // Если ничего не нашли (например, мы в самом верху), подсвечиваем первую
+    if (!currentId && sections.length > 0) {
+      currentId = sections[0].getAttribute('id');
+    }
+
+    let activeLink;
+    catLinks.forEach(link => {
+      const isActive = link.getAttribute('href') === '#' + currentId;
+      link.classList.toggle('is-active', isActive);
+      if (isActive) activeLink = link;
+    });
+
+    // Центрируем активную кнопку в горизонтальном меню
+    if (activeLink && catsContainer) {
+      const linkLeft = activeLink.offsetLeft;
+      const linkWidth = activeLink.offsetWidth;
+      const containerWidth = catsContainer.offsetWidth;
+      catsContainer.scrollTo({
+        left: linkLeft - (containerWidth / 2) + (linkWidth / 2),
+        behavior: 'smooth'
+      });
+    }
+  };
+
+  // Слушатель скролла
+  let ticking = false;
+  window.addEventListener('scroll', () => {
+    if (!ticking) {
+      window.requestAnimationFrame(() => {
+        updateActiveCategory();
+        ticking = false;
+      });
+      ticking = true;
+    }
+  }, { passive: true });
+
+  // Обработка клика
   catLinks.forEach(link => {
     link.addEventListener('click', function(e) {
+      e.preventDefault();
       const targetId = this.getAttribute('href');
-      if (targetId && targetId.startsWith('#')) {
-        e.preventDefault(); 
-        const targetSection = document.querySelector(targetId);
-        
-        if (targetSection) {
-          catLinks.forEach(l => l.classList.remove('is-active'));
-          this.classList.add('is-active');
+      const targetSection = document.querySelector(targetId);
 
+      if (targetSection) {
+        isAutoScrolling = true;
+        clearTimeout(scrollTimeout);
+        scrollTimeout = setTimeout(() => { isAutoScrolling = false; }, 800);
+
+        // Мгновенно подсвечиваем
+        catLinks.forEach(l => l.classList.remove('is-active'));
+        this.classList.add('is-active');
+
+        // Центрируем кнопку
+        if (catsContainer) {
           const linkLeft = this.offsetLeft;
           const linkWidth = this.offsetWidth;
           const containerWidth = catsContainer.offsetWidth;
@@ -176,83 +248,27 @@ function initUI() {
             left: linkLeft - (containerWidth / 2) + (linkWidth / 2),
             behavior: 'smooth'
           });
-
-          isAutoScrolling = true;
-          setTimeout(() => { isAutoScrolling = false; }, 800);
-
-          const topbarHeight = topbar ? topbar.offsetHeight : 0;
-          const catsHeight = catsNav ? catsNav.offsetHeight : 0;
-          const offset = topbarHeight + catsHeight + 10; 
-          const elementPosition = targetSection.getBoundingClientRect().top;
-          const offsetPosition = elementPosition + window.pageYOffset - offset;
-          window.scrollTo({ top: offsetPosition, behavior: 'smooth' });
         }
+
+        // Прокручиваем страницу
+        const topbarHeight = topbar ? topbar.offsetHeight : 0;
+        const catsHeight = catsNav ? catsNav.offsetHeight : 0;
+        const offset = topbarHeight + catsHeight + 10;
+        
+        const targetY = targetSection.getBoundingClientRect().top + window.scrollY - offset;
+
+        window.scrollTo({
+          top: targetY,
+          behavior: 'smooth'
+        });
       }
     });
   });
 
-  // 2. Точная подсветка при прокрутке
-  if (catLinks.length > 0 && sections.length > 0) {
-    
-    const updateActiveCategory = () => {
-      if (isAutoScrolling) return;
+  // Инициализация при первой загрузке (выделяем первый пункт)
+  setTimeout(updateActiveCategory, 100);
 
-      let currentId = '';
-      const topbarHeight = topbar ? topbar.offsetHeight : 0;
-      const catsHeight = catsNav ? catsNav.offsetHeight : 0;
-      // Отступ равен высоте шапки + небольшой запас, чтобы срабатывало ровно при касании
-      const offset = topbarHeight + catsHeight + 5; 
-
-      const isAtBottom = (window.innerHeight + window.scrollY) >= (document.body.offsetHeight - 50);
-      
-      if (isAtBottom) {
-        if (sections.length > 0) currentId = sections[sections.length - 1].getAttribute('id');
-      } else {
-        sections.forEach(section => {
-          const head = section.querySelector('.cat__head');
-          if (head) {
-            // Проверяем позицию самого заголовка, а не всего блока с отступами
-            const headTop = head.getBoundingClientRect().top;
-            if (headTop <= offset) {
-              currentId = section.getAttribute('id');
-            }
-          }
-        });
-      }
-
-      catLinks.forEach(link => {
-        const isActive = link.getAttribute('href') === '#' + currentId;
-        link.classList.toggle('is-active', isActive);
-
-        if (isActive && catsContainer) {
-          const linkLeft = link.offsetLeft;
-          const linkWidth = link.offsetWidth;
-          const containerWidth = catsContainer.offsetWidth;
-          catsContainer.scrollTo({
-            left: linkLeft - (containerWidth / 2) + (linkWidth / 2),
-            behavior: 'smooth'
-          });
-        }
-      });
-    };
-
-    // Используем requestAnimationFrame для мгновенной реакции на скролл без задержек
-    let ticking = false;
-    window.addEventListener('scroll', () => {
-      if (!ticking) {
-        window.requestAnimationFrame(() => {
-          updateActiveCategory();
-          ticking = false;
-        });
-        ticking = true;
-      }
-    }, { passive: true });
-    
-    // Инициализация при загрузке
-    updateActiveCategory();
-  }
-
-  // 3. ЛАЙТБОКС
+  // ЛАЙТБОКС
   const lightbox = document.getElementById('lightbox');
   const lightboxImg = document.getElementById('lightboxImg');
   const lightboxClose = document.getElementById('lightboxClose');
