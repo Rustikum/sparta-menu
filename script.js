@@ -1,6 +1,6 @@
 /* =========================================================
    script.js — СПАРТА ЛАУНЖ
-   Идеальная подсветка + моментальная загрузка
+   Финальная оптимизированная версия
    ========================================================= */
 
 // ⚠️ ВСТАВЬТЕ СЮДА ССЫЛКУ НА ВАШУ ОПУБЛИКОВАННУЮ ТАБЛИЦУ ⚠️
@@ -10,7 +10,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const loadingDiv = document.getElementById('loading');
   if (loadingDiv) loadingDiv.innerText = 'Загрузка данных...';
 
-  fetch(CSV_URL)
+  // cache: 'no-store' — отключает кэширование, чтобы изменения из таблицы применялись сразу
+  fetch(CSV_URL, { cache: 'no-store' })
     .then(response => {
       if (!response.ok) throw new Error("Ошибка сети: " + response.status);
       return response.text();
@@ -29,53 +30,98 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
+// Защита от XSS (чтобы случайные скобки < > не ломали дизайн)
+function escapeHTML(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 // Функция ссылки на картинку
 function getImageUrl(imageField) {
   if (!imageField) return '';
+  
+  // Защита от попытки выйти за пределы папки
+  if (imageField.includes('../')) return '';
+
   if (imageField.startsWith('http')) {
     const match = imageField.match(/(?:id=|\/d\/)([a-zA-Z0-9_-]+)/);
-    if (match && match[1]) return `https://drive.google.com/thumbnail?id=${match[1]}&sz=w1000`;
+    if (match && match[1]) {
+      // w2000 — запрашиваем фото в максимальном качестве для лайтбокса
+      return `https://drive.google.com/thumbnail?id=${match[1]}&sz=w2000`;
+    }
     return imageField;
   }
   return `img/${imageField}`;
 }
 
-// Парсер CSV
+// Надежный CSV-парсер (учитывает кавычки, запятые и переносы строк)
 function parseCSV(text) {
-  const lines = text.trim().split(/\r?\n/);
+  // Удаляем BOM-символ, если он есть (частая проблема Google Таблиц)
+  if (text.charCodeAt(0) === 0xFEFF) {
+    text = text.slice(1);
+  }
+
   const result = [];
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i];
-    const row = [];
-    let inQuotes = false;
-    let currentVal = '';
-    
-    for (let char of line) {
-      if (char === '"') inQuotes = !inQuotes;
-      else if (char === ',' && !inQuotes) {
-        row.push(currentVal.trim());
-        currentVal = '';
+  let row = [];
+  let currentVal = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    const nextChar = text[i + 1];
+
+    if (char === '"') {
+      if (inQuotes && nextChar === '"') {
+        currentVal += '"';
+        i++;
       } else {
-        currentVal += char;
+        inQuotes = !inQuotes;
       }
+    } else if (char === ',' && !inQuotes) {
+      row.push(currentVal.trim());
+      currentVal = '';
+    } else if ((char === '\r' || char === '\n') && !inQuotes) {
+      if (currentVal || row.length > 0) {
+        row.push(currentVal.trim());
+        result.push(row);
+        row = [];
+        currentVal = '';
+      }
+      if (char === '\r' && nextChar === '\n') i++;
+    } else {
+      currentVal += char;
     }
+  }
+  
+  if (currentVal || row.length > 0) {
     row.push(currentVal.trim());
+    result.push(row);
+  }
+
+  const menuData = [];
+  for (let i = 1; i < result.length; i++) {
+    const r = result[i];
+    if (r.length < 2) continue;
     
-    if (row[0] || row[1]) {
-      result.push({
-        category: row[0] || '',
-        name: row[1] || '',
-        price: row[2] || '',
-        weight: row[3] || '',
-        desc: row[4] || '',
-        image: row[5] || ''
+    if (r[0] || r[1]) {
+      menuData.push({
+        category: r[0] || '',
+        name: r[1] || '',
+        price: r[2] || '',
+        weight: r[3] || '',
+        desc: r[4] || '',
+        image: r[5] || ''
       });
     }
   }
-  return result;
+  return menuData;
 }
 
-// Отрисовка HTML
+// Отрисовка HTML (оптимизирована: собираем строку и вставляем один раз)
 function renderMenu(data) {
   const catsContainer = document.getElementById('catsContainer');
   const menuContainer = document.getElementById('menuContainer');
@@ -95,59 +141,67 @@ function renderMenu(data) {
   for (const [catName, items] of Object.entries(grouped)) {
     const catId = 'cat-' + catIndex++;
     
+    // 1. Кнопка в меню
     const navLink = document.createElement('a');
     navLink.href = '#' + catId;
     navLink.textContent = catName;
     catsContainer.appendChild(navLink);
 
+    // 2. Секция с блюдами
     const section = document.createElement('section');
     section.className = 'cat';
     section.id = catId;
-    section.innerHTML = `
+    
+    let html = `
       <div class="cat__head">
-        <h2 class="cat__title">${catName}</h2>
-        <span class="cat__count">${items.length} позиций</span>
+        <h2 class="cat__title">${escapeHTML(catName)}</h2>
+        <span class="cat__count">${items.length} поз.</span>
       </div>
     `;
 
     items.forEach(item => {
       const imageSrc = getImageUrl(item.image);
+      const safeName = escapeHTML(item.name);
+      const safeDesc = escapeHTML(item.desc);
+      const safePrice = escapeHTML(item.price);
+      const safeWeight = escapeHTML(item.weight);
 
       if (imageSrc) {
-        section.innerHTML += `
+        html += `
           <article class="card">
-            <img class="card__img" src="${imageSrc}" alt="${item.name}" loading="lazy" decoding="async">
+            <img class="card__img" src="${imageSrc}" alt="${safeName}" loading="lazy" decoding="async">
             <div class="card__body">
               <div class="card__top">
-                <h3 class="card__name">${item.name}</h3>
-                <span class="card__price">${item.price}</span>
+                <h3 class="card__name">${safeName}</h3>
+                <span class="card__price">${safePrice}</span>
               </div>
-              ${item.desc ? `<p class="card__desc">${item.desc}</p>` : ''}
-              ${item.weight ? `<div class="card__meta"><span class="card__weight">${item.weight}</span></div>` : ''}
+              ${safeDesc ? `<p class="card__desc">${safeDesc}</p>` : ''}
+              ${safeWeight ? `<div class="card__meta"><span class="card__weight">${safeWeight}</span></div>` : ''}
             </div>
           </article>
         `;
       } else {
-        section.innerHTML += `
+        html += `
           <div class="row">
             <div class="row__main">
-              <span class="row__name">${item.name}</span>
-              ${item.desc ? `<span class="row__desc">${item.desc}</span>` : ''}
+              <span class="row__name">${safeName}</span>
+              ${safeDesc ? `<span class="row__desc">${safeDesc}</span>` : ''}
             </div>
-            ${item.weight ? `<span class="row__weight">${item.weight}</span>` : ''}
-            <span class="row__price">${item.price}</span>
+            ${safeWeight ? `<span class="row__weight">${safeWeight}</span>` : ''}
+            <span class="row__price">${safePrice}</span>
           </div>
         `;
       }
     });
 
+    section.innerHTML = html;
     menuContainer.appendChild(section);
   }
 
   initUI();
 }
 
-// Инициализация интерактивных элементов
+// Инициализация интерактивных элементов (подсветка, скролл, лайтбокс)
 function initUI() {
   const catLinks = document.querySelectorAll('.cats a');
   const sections = document.querySelectorAll('.cat');
@@ -161,21 +215,18 @@ function initUI() {
   let scrollTimeout;
 
   const updateActiveCategory = () => {
-    // Если мы сейчас сами летим к категории (после клика), ничего не меняем
     if (isAutoScrolling) return;
 
     let currentId = '';
     const topbarHeight = topbar ? topbar.offsetHeight : 0;
     const catsHeight = catsNav ? catsNav.offsetHeight : 0;
-    const offset = topbarHeight + catsHeight + 15; // Отступ от верха экрана
+    const offset = topbarHeight + catsHeight + 15;
 
-    // Проверяем, докрутил ли пользователь до самого низа страницы
     const isAtBottom = (window.innerHeight + window.scrollY) >= (document.body.offsetHeight - 50);
 
     if (isAtBottom) {
       currentId = sections[sections.length - 1].getAttribute('id');
     } else {
-      // Ищем раздел, заголовок которого пересек линию отсечения сверху
       sections.forEach(section => {
         const head = section.querySelector('.cat__head');
         if (head) {
@@ -187,7 +238,6 @@ function initUI() {
       });
     }
 
-    // Если ничего не нашли (например, мы в самом верху), подсвечиваем первую
     if (!currentId && sections.length > 0) {
       currentId = sections[0].getAttribute('id');
     }
@@ -199,7 +249,6 @@ function initUI() {
       if (isActive) activeLink = link;
     });
 
-    // Центрируем активную кнопку в горизонтальном меню
     if (activeLink && catsContainer) {
       const linkLeft = activeLink.offsetLeft;
       const linkWidth = activeLink.offsetWidth;
@@ -211,7 +260,6 @@ function initUI() {
     }
   };
 
-  // Слушатель скролла
   let ticking = false;
   window.addEventListener('scroll', () => {
     if (!ticking) {
@@ -223,7 +271,6 @@ function initUI() {
     }
   }, { passive: true });
 
-  // Обработка клика
   catLinks.forEach(link => {
     link.addEventListener('click', function(e) {
       e.preventDefault();
@@ -235,11 +282,9 @@ function initUI() {
         clearTimeout(scrollTimeout);
         scrollTimeout = setTimeout(() => { isAutoScrolling = false; }, 800);
 
-        // Мгновенно подсвечиваем
         catLinks.forEach(l => l.classList.remove('is-active'));
         this.classList.add('is-active');
 
-        // Центрируем кнопку
         if (catsContainer) {
           const linkLeft = this.offsetLeft;
           const linkWidth = this.offsetWidth;
@@ -250,7 +295,6 @@ function initUI() {
           });
         }
 
-        // Прокручиваем страницу
         const topbarHeight = topbar ? topbar.offsetHeight : 0;
         const catsHeight = catsNav ? catsNav.offsetHeight : 0;
         const offset = topbarHeight + catsHeight + 10;
@@ -265,7 +309,6 @@ function initUI() {
     });
   });
 
-  // Инициализация при первой загрузке (выделяем первый пункт)
   setTimeout(updateActiveCategory, 100);
 
   // ЛАЙТБОКС
@@ -280,7 +323,7 @@ function initUI() {
       if (img) {
         card.addEventListener('click', function(e) {
           if (e.target.tagName.toLowerCase() === 'a') return;
-          lightboxImg.src = img.src;
+          lightboxImg.src = img.src; 
           lightboxImg.alt = img.alt;
           lightbox.classList.add('is-open');
           document.body.classList.add('lightbox-open');

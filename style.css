@@ -157,7 +157,7 @@ p { color: var(--muted); }
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
-  overscroll-behavior-x: contain; /* Запрет "резинки" при свайпе */
+  overscroll-behavior-x: contain;
 }
 
 .cats__inner::after { content: ""; flex: 0 0 16px; }
@@ -231,7 +231,6 @@ p { color: var(--muted); }
   cursor: pointer;
 }
 
-/* Транзишен только для мыши */
 @media (hover: hover) and (pointer: fine) {
   .card {
     transition: border-color 0.25s, transform 0.25s;
