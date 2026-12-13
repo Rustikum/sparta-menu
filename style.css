@@ -329,17 +329,20 @@ p { color: var(--muted); }
 .footer__meta a:hover { color: var(--gold); }
 .footer__note { font-size: 11.5px; color: #5d7269; margin-top: 14px; }
 
-/* ЛАЙТБОКС */
+/* =========================================================
+   ОБНОВЛЕННЫЙ ЛАЙТБОКС (С текстом)
+   ========================================================= */
 .lightbox {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.9);
+  background: rgba(8, 19, 15, 0.95);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
   z-index: 9999;
   display: none;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  cursor: zoom-out;
+  padding: 20px;
   opacity: 0;
   transition: opacity 0.3s ease;
 }
@@ -349,18 +352,52 @@ p { color: var(--muted); }
   opacity: 1;
 }
 
-.lightbox__img {
-  max-width: 100%;
+.lightbox__content {
+  display: flex;
+  flex-direction: column;
+  background: var(--green-card);
+  border: 1px solid var(--green-line);
+  border-radius: var(--radius);
+  max-width: 600px;
+  width: 100%;
   max-height: 90vh;
-  border-radius: 10px;
-  object-fit: contain;
-  box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  overflow: hidden;
+  box-shadow: 0 20px 50px rgba(0,0,0,0.8);
   transform: scale(0.95);
   transition: transform 0.3s ease;
 }
 
-.lightbox.is-open .lightbox__img {
+.lightbox.is-open .lightbox__content {
   transform: scale(1);
+}
+
+.lightbox__img {
+  width: 100%;
+  max-height: 50vh;
+  object-fit: cover;
+  background: #000;
+}
+
+.lightbox__info {
+  padding: 24px;
+  overflow-y: auto;
+}
+
+.lightbox__title {
+  font-size: 24px;
+  color: var(--gold);
+  margin-bottom: 8px;
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.lightbox__desc {
+  font-size: 15px;
+  color: var(--text);
+  line-height: 1.6;
+}
+
+.lightbox__desc:empty {
+  display: none;
 }
 
 .lightbox__close {
@@ -370,7 +407,7 @@ p { color: var(--muted); }
   color: white;
   font-size: 32px;
   cursor: pointer;
-  background: rgba(0,0,0,0.5);
+  background: rgba(0,0,0,0.6);
   width: 44px;
   height: 44px;
   border-radius: 50%;
@@ -379,7 +416,6 @@ p { color: var(--muted); }
   justify-content: center;
   z-index: 10000;
   transition: background 0.2s;
-  pointer-events: auto;
 }
 
 .lightbox__close:hover {
@@ -414,6 +450,11 @@ body.lightbox-open {
   .card__name { font-size: 15.5px; }
   .row__name { font-size: 14.5px; }
   .row__price { font-size: 14px; min-width: 54px; }
+
+  .lightbox { padding: 16px; }
+  .lightbox__img { max-height: 40vh; }
+  .lightbox__info { padding: 18px; }
+  .lightbox__title { font-size: 20px; }
 }
 
 @media (max-width: 400px) {
