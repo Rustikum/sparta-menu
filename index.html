@@ -10,12 +10,12 @@
   <meta name="theme-color" content="#08130f">
   <meta name="format-detection" content="telephone=no">
   
-  <!-- Иконка сайта -->
   <link rel="icon" href="favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="img/logo.png">
 
   <link rel="stylesheet" href="style.css">
-    <style>
+
+  <style>
     /* Стили для красивого лоадера */
     .spinner {
       width: 40px;
@@ -61,9 +61,7 @@
 
   <!-- ОСНОВНОЙ КОНТЕНТ -->
   <main class="container" id="menuContainer">
-    
-        <div id="loading" style="text-align: center; padding: 50px;"></div>
-
+    <div id="loading" style="text-align: center; padding: 50px;"></div>
   </main>
 
   <!-- ПОДВАЛ -->
@@ -80,10 +78,16 @@
     </div>
   </footer>
 
-  <!-- ЛАЙТБОКС -->
+  <!-- ЛАЙТБОКС (ОБНОВЛЕННЫЙ) -->
   <div class="lightbox" id="lightbox">
     <span class="lightbox__close" id="lightboxClose">&times;</span>
-    <img class="lightbox__img" id="lightboxImg" src="" alt="Просмотр фото">
+    <div class="lightbox__content">
+      <img class="lightbox__img" id="lightboxImg" src="" alt="Просмотр фото">
+      <div class="lightbox__info" id="lightboxInfo">
+        <h3 class="lightbox__title" id="lightboxTitle"></h3>
+        <p class="lightbox__desc" id="lightboxDesc"></p>
+      </div>
+    </div>
   </div>
 
   <script src="script.js"></script>

@@ -1,6 +1,6 @@
 /* =========================================================
    script.js — СПАРТА ЛАУНЖ
-   С кэшированием для мгновенной загрузки
+   С кэшированием, лоадером и текстом в лайтбоксе
    ========================================================= */
 
 const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTX-6I2upryoFacmKoA8jaO1DrbMpbdNG_uGM-jNJsbJzzptfkI-YCQPkYZ2GCDFgNoL5NuEY0_tL7i/pub?output=csv";
@@ -10,7 +10,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const catsContainer = document.getElementById('catsContainer');
   const menuContainer = document.getElementById('menuContainer');
   
-  // 1. ПЫТАЕМСЯ ВЗЯТЬ ДАННЫЕ ИЗ КЭША (чтобы показать мгновенно)
+  // 1. БЕРЕМ ИЗ КЭША
   const cachedData = localStorage.getItem('spartaMenuCache');
   if (cachedData) {
     try {
@@ -23,7 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (loadingDiv) loadingDiv.innerHTML = '<div class="spinner"></div>';
   }
 
-  // 2. В ЛЮБОМ СЛУЧАЕ ЗАГРУЖАЕМ СВЕЖИЕ ДАННЫЕ ИЗ GOOGLE
+  // 2. ЗАГРУЖАЕМ СВЕЖИЕ ДАННЫЕ
   fetch(CSV_URL, { cache: 'no-store' })
     .then(response => {
       if (!response.ok) throw new Error("Ошибка сети");
@@ -35,18 +35,14 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
       const menuData = parseCSV(csvText);
-      
-      // Сохраняем в кэш для следующих заходов
       localStorage.setItem('spartaMenuCache', JSON.stringify(menuData));
       
-      // Если меню еще не отрисовано (не было кэша), рисуем его
       if (!cachedData) {
         renderMenu(menuData);
       }
     })
     .catch(error => {
       console.error("ОШИБКА:", error);
-      // Если данные не загрузились, но есть кэш — оставляем кэш. Если нет — пишем ошибку.
       if (!cachedData && loadingDiv) {
         loadingDiv.innerHTML = 'Не удалось загрузить меню. Проверьте интернет.';
       }
@@ -176,7 +172,6 @@ function renderMenu(data) {
   initUI();
 }
 
-// ... (Функция initUI остается точно такой же, как в прошлом коде) ...
 function initUI() {
   const catLinks = document.querySelectorAll('.cats a');
   const sections = document.querySelectorAll('.cat');
@@ -249,24 +244,46 @@ function initUI() {
   });
   setTimeout(updateActiveCategory, 100);
 
+  // ОБНОВЛЕННЫЙ ЛАЙТБОКС (с текстом)
   const lightbox = document.getElementById('lightbox');
   const lightboxImg = document.getElementById('lightboxImg');
+  const lightboxTitle = document.getElementById('lightboxTitle');
+  const lightboxDesc = document.getElementById('lightboxDesc');
   const lightboxClose = document.getElementById('lightboxClose');
+
   if (lightbox && lightboxImg) {
     document.querySelectorAll('.card').forEach(card => {
       const img = card.querySelector('.card__img');
+      const name = card.querySelector('.card__name');
+      const desc = card.querySelector('.card__desc');
+
       if (img) {
         card.addEventListener('click', function(e) {
           if (e.target.tagName.toLowerCase() === 'a') return;
-          lightboxImg.src = img.src; lightboxImg.alt = img.alt;
-          lightbox.classList.add('is-open'); document.body.classList.add('lightbox-open');
+          
+          lightboxImg.src = img.src; 
+          lightboxImg.alt = img.alt;
+          
+          // Передаем текст в лайтбокс
+          if (lightboxTitle && name) {
+            lightboxTitle.textContent = name.textContent;
+          }
+          if (lightboxDesc) {
+            lightboxDesc.textContent = desc ? desc.textContent : '';
+          }
+
+          lightbox.classList.add('is-open'); 
+          document.body.classList.add('lightbox-open');
         });
       }
     });
+
     const closeLightbox = () => {
-      lightbox.classList.remove('is-open'); document.body.classList.remove('lightbox-open');
+      lightbox.classList.remove('is-open'); 
+      document.body.classList.remove('lightbox-open');
       setTimeout(() => { lightboxImg.src = ''; }, 300);
     };
+    
     if (lightboxClose) lightboxClose.addEventListener('click', closeLightbox);
     lightbox.addEventListener('click', function(e) { if (e.target === lightbox) closeLightbox(); });
     document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && lightbox.classList.contains('is-open')) closeLightbox(); });
