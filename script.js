@@ -1,17 +1,19 @@
 /* =========================================================
    script.js — СПАРТА ЛАУНЖ
-   Кликабельны только карточки с фото и общая обложка категории.
-   Строки без фото — статичны.
+   Исправлена обложка на мобильных + Салаты с личными фото
    ========================================================= */
 
 const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTX-6I2upryoFacmKoA8jaO1DrbMpbdNG_uGM-jNJsbJzzptfkI-YCQPkYZ2GCDFgNoL5NuEY0_tL7i/pub?output=csv";
+
+// Категории, где допускается общая фотография на всю категорию
+const COVER_ALLOWED = ['чай', 'чай авторский', 'лимонады', 'напитки', 'пиво', 'кофе', 'снеки'];
 
 document.addEventListener('DOMContentLoaded', () => {
   const loadingDiv = document.getElementById('loading');
   const catsContainer = document.getElementById('catsContainer');
   const menuContainer = document.getElementById('menuContainer');
   
-  const cachedData = localStorage.getItem('spartaMenuCache_v4');
+  const cachedData = localStorage.getItem('spartaMenuCache_v5');
   if (cachedData) {
     try {
       const menuData = JSON.parse(cachedData);
@@ -34,7 +36,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
       const menuData = parseCSV(csvText);
-      localStorage.setItem('spartaMenuCache_v4', JSON.stringify(menuData));
+      localStorage.setItem('spartaMenuCache_v5', JSON.stringify(menuData));
       
       if (!cachedData) {
         renderMenu(menuData);
@@ -57,6 +59,8 @@ function escapeHTML(str) {
     .replace(/'/g, '&#039;');
 }
 
+// Основной адрес — drive.google.com (работает там же, где таблица),
+// запасной — lh3.googleusercontent.com
 function getImageInfo(imageField) {
   if (!imageField) return { src: '', fallback: '' };
 
@@ -69,8 +73,8 @@ function getImageInfo(imageField) {
       if (match && match[1]) {
         const id = match[1];
         return {
-          src: `https://lh3.googleusercontent.com/d/${id}=w1200`,
-          fallback: `https://drive.google.com/thumbnail?id=${id}&sz=1200`
+          src: `https://drive.google.com/thumbnail?id=${id}&sz=w1200`,
+          fallback: `https://lh3.googleusercontent.com/d/${id}=w1200`
         };
       }
     }
@@ -153,23 +157,36 @@ function renderMenu(data) {
     navLink.textContent = catName;
     catsContainer.appendChild(navLink);
 
+    const catLower = catName.trim().toLowerCase();
     const itemsWithImg = rawItems.filter(it => getImageInfo(it.image).src);
+
+    // Явная строка-обложка (пустая цена + название "Общее фото"/"Обложка"/само название категории)
     const pureCoverIndex = rawItems.findIndex(it => {
       const img = getImageInfo(it.image).src;
       if (!img) return false;
       const noPrice = !it.price.trim();
       const isBannerName = /общ|обложк|баннер|фото/i.test(it.name);
-      return noPrice && (isBannerName || it.name.trim().toLowerCase() === catName.trim().toLowerCase());
+      const isSameAsCat = it.name.trim().toLowerCase() === catLower;
+      return noPrice && (isBannerName || isSameAsCat);
     });
 
     let coverImg = '';
+    let coverFallback = '';
     let displayItems = rawItems.slice();
 
     if (pureCoverIndex !== -1) {
-      coverImg = getImageInfo(rawItems[pureCoverIndex].image).src;
+      const info = getImageInfo(rawItems[pureCoverIndex].image);
+      coverImg = info.src;
+      coverFallback = info.fallback;
       displayItems.splice(pureCoverIndex, 1);
-    } else if (itemsWithImg.length === 1 && rawItems.length > 1) {
-      coverImg = getImageInfo(itemsWithImg[0].image).src;
+    } else if (
+      COVER_ALLOWED.includes(catLower) &&
+      itemsWithImg.length === 1 &&
+      rawItems.length > 1
+    ) {
+      const info = getImageInfo(itemsWithImg[0].image);
+      coverImg = info.src;
+      coverFallback = info.fallback;
     }
 
     const section = document.createElement('section');
@@ -184,10 +201,12 @@ function renderMenu(data) {
     `;
 
     if (coverImg) {
+      const fbAttr = coverFallback ? `data-fallback="${coverFallback}"` : '';
       html += `
         <div class="cat__cover" data-cat="${escapeHTML(catName)}">
-          <img src="${coverImg}" alt="${escapeHTML(catName)}" loading="lazy" decoding="async"
-               onerror="this.closest('.cat__cover').style.display='none';">
+          <img src="${coverImg}" ${fbAttr} referrerpolicy="no-referrer"
+               alt="${escapeHTML(catName)}" loading="eager" decoding="async"
+               onerror="if(this.dataset.fallback){this.src=this.dataset.fallback; delete this.dataset.fallback;}else{this.closest('.cat__cover').style.display='none';}">
           <span class="cat__cover-badge">Нажмите, чтобы посмотреть все</span>
         </div>
       `;
@@ -201,7 +220,7 @@ function renderMenu(data) {
       const safeWeight = escapeHTML(item.weight);
 
       if (coverImg) {
-        // Строки под общей обложкой (Чай, Лимонады и т.д.) — НЕАКТИВНЫЕ
+        // Строки под общей обложкой — неактивные
         html += `
           <div class="row" data-name="${safeName}" data-desc="${safeDesc}" data-weight="${safeWeight}" data-price="${safePrice}">
             <div class="row__main">
@@ -213,11 +232,11 @@ function renderMenu(data) {
           </div>
         `;
       } else if (imgInfo.src) {
-        // Карточка с фото — КЛИКАБЕЛЬНАЯ
-        const fallbackAttr = imgInfo.fallback ? `data-fallback="${imgInfo.fallback}"` : '';
+        // Карточка с собственным фото — кликабельная
+        const fbAttr = imgInfo.fallback ? `data-fallback="${imgInfo.fallback}"` : '';
         html += `
           <article class="card">
-            <img class="card__img" src="${imgInfo.src}" ${fallbackAttr}
+            <img class="card__img" src="${imgInfo.src}" ${fbAttr} referrerpolicy="no-referrer"
                  alt="${safeName}" loading="lazy" decoding="async"
                  onerror="if(this.dataset.fallback){this.src=this.dataset.fallback; delete this.dataset.fallback;}else{this.onerror=null; this.classList.add('card__img--error');}">
             <div class="card__body">
@@ -231,7 +250,7 @@ function renderMenu(data) {
           </article>
         `;
       } else {
-        // Обычная строка без фото — НЕАКТИВНАЯ
+        // Строка без фото — неактивная
         html += `
           <div class="row">
             <div class="row__main">
@@ -368,7 +387,7 @@ function initUI() {
       document.body.classList.add('lightbox-open');
     };
 
-    // 1. Клик по общей обложке категории (Чай, Лимонады, Пиво и т.д.)
+    // 1. Клик по общей обложке категории
     document.querySelectorAll('.cat__cover').forEach(cover => {
       cover.addEventListener('click', function() {
         const catName = this.dataset.cat;
@@ -386,7 +405,7 @@ function initUI() {
       });
     });
 
-    // 2. Клик по карточке с фото (закуски, салаты, горячее)
+    // 2. Клик по карточке с фото
     document.querySelectorAll('.card').forEach(card => {
       const img = card.querySelector('.card__img');
       const name = card.querySelector('.card__name');
@@ -404,8 +423,6 @@ function initUI() {
       }
     });
 
-    // ВАЖНО: строки .row больше не получают обработчик клика — они неактивны!
-
     const closeLightbox = () => {
       lightbox.classList.remove('is-open'); 
       document.body.classList.remove('lightbox-open');
@@ -416,4 +433,4 @@ function initUI() {
     lightbox.addEventListener('click', function(e) { if (e.target === lightbox) closeLightbox(); });
     document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && lightbox.classList.contains('is-open')) closeLightbox(); });
   }
-}
+} 
