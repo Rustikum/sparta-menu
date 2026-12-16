@@ -1,11 +1,11 @@
 /* =========================================================
    script.js — СПАРТА ЛАУНЖ
-   Исправлена обложка на мобильных + Салаты с личными фото
+   Без Service Worker и без массовой предзагрузки.
+   Надёжная загрузка с Google Диска + защита от «?» на iOS.
    ========================================================= */
 
 const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTX-6I2upryoFacmKoA8jaO1DrbMpbdNG_uGM-jNJsbJzzptfkI-YCQPkYZ2GCDFgNoL5NuEY0_tL7i/pub?output=csv";
 
-// Категории, где допускается общая фотография на всю категорию
 const COVER_ALLOWED = ['чай', 'чай авторский', 'лимонады', 'напитки', 'пиво', 'кофе', 'снеки'];
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -13,7 +13,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const catsContainer = document.getElementById('catsContainer');
   const menuContainer = document.getElementById('menuContainer');
   
-  const cachedData = localStorage.getItem('spartaMenuCache_v5');
+  // Сброс старых ключей кэша, чтобы не тянулись битые ссылки от прошлых версий
+  try {
+    Object.keys(localStorage).forEach(k => {
+      if (k.startsWith('spartaMenuCache') && k !== 'spartaMenuCache_v8') {
+        localStorage.removeItem(k);
+      }
+    });
+  } catch (e) {}
+
+  const cachedData = localStorage.getItem('spartaMenuCache_v8');
   if (cachedData) {
     try {
       const menuData = JSON.parse(cachedData);
@@ -36,7 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
       const menuData = parseCSV(csvText);
-      localStorage.setItem('spartaMenuCache_v5', JSON.stringify(menuData));
+      localStorage.setItem('spartaMenuCache_v8', JSON.stringify(menuData));
       
       if (!cachedData) {
         renderMenu(menuData);
@@ -59,13 +68,16 @@ function escapeHTML(str) {
     .replace(/'/g, '&#039;');
 }
 
-// Основной адрес — drive.google.com (работает там же, где таблица),
-// запасной — lh3.googleusercontent.com
-function getImageInfo(imageField) {
-  if (!imageField) return { src: '', fallback: '' };
+// Только drive.google.com/thumbnail — стабильно работает на iOS и в РФ
+function getImageInfo(imageField, size = 'thumb') {
+  if (!imageField) return { src: '', full: '' };
 
   let raw = String(imageField).trim().replace(/^["']|["']$/g, '');
-  if (!raw || raw.includes('../')) return { src: '', fallback: '' };
+  if (!raw || raw.includes('../')) return { src: '', full: '' };
+
+  const sizes = { thumb: 300, cover: 800, full: 1600 };
+  const w = sizes[size] || sizes.thumb;
+  const wFull = sizes.full;
 
   if (raw.startsWith('http')) {
     if (raw.includes('google.com') || raw.includes('googleusercontent.com')) {
@@ -73,16 +85,17 @@ function getImageInfo(imageField) {
       if (match && match[1]) {
         const id = match[1];
         return {
-          src: `https://drive.google.com/thumbnail?id=${id}&sz=w1200`,
-          fallback: `https://lh3.googleusercontent.com/d/${id}=w1200`
+          src: `https://drive.google.com/thumbnail?id=${id}&sz=w${w}`,
+          full: `https://drive.google.com/thumbnail?id=${id}&sz=w${wFull}`
         };
       }
+      return { src: '', full: '' };
     }
-    return { src: raw, fallback: '' };
+    return { src: raw, full: raw };
   }
 
-  if (raw.startsWith('img/')) return { src: raw, fallback: '' };
-  return { src: `img/${raw}`, fallback: '' };
+  const path = raw.startsWith('img/') ? raw : `img/${raw}`;
+  return { src: path, full: path };
 }
 
 function parseCSV(text) {
@@ -151,18 +164,20 @@ function renderMenu(data) {
   let catIndex = 0;
 
   for (const [catName, rawItems] of Object.entries(grouped)) {
-    const catId = 'cat-' + catIndex++;
+    const catId = 'cat-' + catIndex;
+    const isFirstCat = catIndex === 0;
+    catIndex++;
+
     const navLink = document.createElement('a');
     navLink.href = '#' + catId;
     navLink.textContent = catName;
     catsContainer.appendChild(navLink);
 
     const catLower = catName.trim().toLowerCase();
-    const itemsWithImg = rawItems.filter(it => getImageInfo(it.image).src);
+    const itemsWithImg = rawItems.filter(it => getImageInfo(it.image, 'thumb').src);
 
-    // Явная строка-обложка (пустая цена + название "Общее фото"/"Обложка"/само название категории)
     const pureCoverIndex = rawItems.findIndex(it => {
-      const img = getImageInfo(it.image).src;
+      const img = getImageInfo(it.image, 'thumb').src;
       if (!img) return false;
       const noPrice = !it.price.trim();
       const isBannerName = /общ|обложк|баннер|фото/i.test(it.name);
@@ -170,23 +185,18 @@ function renderMenu(data) {
       return noPrice && (isBannerName || isSameAsCat);
     });
 
-    let coverImg = '';
-    let coverFallback = '';
+    let coverInfo = null;
     let displayItems = rawItems.slice();
 
     if (pureCoverIndex !== -1) {
-      const info = getImageInfo(rawItems[pureCoverIndex].image);
-      coverImg = info.src;
-      coverFallback = info.fallback;
+      coverInfo = getImageInfo(rawItems[pureCoverIndex].image, 'cover');
       displayItems.splice(pureCoverIndex, 1);
     } else if (
       COVER_ALLOWED.includes(catLower) &&
       itemsWithImg.length === 1 &&
       rawItems.length > 1
     ) {
-      const info = getImageInfo(itemsWithImg[0].image);
-      coverImg = info.src;
-      coverFallback = info.fallback;
+      coverInfo = getImageInfo(itemsWithImg[0].image, 'cover');
     }
 
     const section = document.createElement('section');
@@ -200,27 +210,27 @@ function renderMenu(data) {
       </div>
     `;
 
-    if (coverImg) {
-      const fbAttr = coverFallback ? `data-fallback="${coverFallback}"` : '';
+    if (coverInfo && coverInfo.src) {
+      const fullAttr = coverInfo.full ? `data-full="${coverInfo.full}"` : '';
       html += `
         <div class="cat__cover" data-cat="${escapeHTML(catName)}">
-          <img src="${coverImg}" ${fbAttr} referrerpolicy="no-referrer"
-               alt="${escapeHTML(catName)}" loading="eager" decoding="async"
-               onerror="if(this.dataset.fallback){this.src=this.dataset.fallback; delete this.dataset.fallback;}else{this.closest('.cat__cover').style.display='none';}">
+          <img src="${coverInfo.src}" ${fullAttr} referrerpolicy="no-referrer"
+               alt="${escapeHTML(catName)}" loading="${isFirstCat ? 'eager' : 'lazy'}" decoding="async"
+               onload="this.classList.add('is-loaded')"
+               onerror="this.onerror=null; this.style.display='none';">
           <span class="cat__cover-badge">Нажмите, чтобы посмотреть все</span>
         </div>
       `;
     }
 
-    displayItems.forEach(item => {
-      const imgInfo = getImageInfo(item.image);
+    displayItems.forEach((item, idx) => {
+      const imgInfo = getImageInfo(item.image, 'thumb');
       const safeName = escapeHTML(item.name);
       const safeDesc = escapeHTML(item.desc);
       const safePrice = escapeHTML(item.price);
       const safeWeight = escapeHTML(item.weight);
 
-      if (coverImg) {
-        // Строки под общей обложкой — неактивные
+      if (coverInfo && coverInfo.src) {
         html += `
           <div class="row" data-name="${safeName}" data-desc="${safeDesc}" data-weight="${safeWeight}" data-price="${safePrice}">
             <div class="row__main">
@@ -232,13 +242,17 @@ function renderMenu(data) {
           </div>
         `;
       } else if (imgInfo.src) {
-        // Карточка с собственным фото — кликабельная
-        const fbAttr = imgInfo.fallback ? `data-fallback="${imgInfo.fallback}"` : '';
+        const fullAttr = imgInfo.full ? `data-full="${imgInfo.full}"` : '';
+        const loading = isFirstCat && idx < 4 ? 'eager' : 'lazy';
         html += `
           <article class="card">
-            <img class="card__img" src="${imgInfo.src}" ${fbAttr} referrerpolicy="no-referrer"
-                 alt="${safeName}" loading="lazy" decoding="async"
-                 onerror="if(this.dataset.fallback){this.src=this.dataset.fallback; delete this.dataset.fallback;}else{this.onerror=null; this.classList.add('card__img--error');}">
+            <div class="card__thumb">
+              <img class="card__img" src="${imgInfo.src}" ${fullAttr}
+                   referrerpolicy="no-referrer"
+                   alt="${safeName}" loading="${loading}" decoding="async"
+                   onload="this.classList.add('is-loaded')"
+                   onerror="this.onerror=null; this.classList.add('card__img--error');">
+            </div>
             <div class="card__body">
               <div class="card__top">
                 <h3 class="card__name">${safeName}</h3>
@@ -250,7 +264,6 @@ function renderMenu(data) {
           </article>
         `;
       } else {
-        // Строка без фото — неактивная
         html += `
           <div class="row">
             <div class="row__main">
@@ -355,8 +368,12 @@ function initUI() {
     
     const openModal = (imgSrc, title, desc, itemsList) => {
       if (imgSrc) {
-        lightboxImg.src = imgSrc;
         lightboxImg.style.display = 'block';
+        lightboxImg.src = imgSrc;
+        lightboxImg.onerror = function() {
+          lightboxImg.onerror = null;
+          lightboxImg.style.display = 'none';
+        };
       } else {
         lightboxImg.style.display = 'none';
         lightboxImg.src = '';
@@ -387,11 +404,11 @@ function initUI() {
       document.body.classList.add('lightbox-open');
     };
 
-    // 1. Клик по общей обложке категории
     document.querySelectorAll('.cat__cover').forEach(cover => {
       cover.addEventListener('click', function() {
         const catName = this.dataset.cat;
         const img = this.querySelector('img');
+        const fullSrc = (img && img.dataset.full) || (img && img.src) || '';
         const section = this.closest('.cat');
         const rows = section ? Array.from(section.querySelectorAll('.row')) : [];
         const itemsList = rows.map(r => ({
@@ -401,11 +418,10 @@ function initUI() {
           desc: r.dataset.desc || ''
         })).filter(it => it.name);
 
-        openModal(img ? img.src : '', catName, '', itemsList);
+        openModal(fullSrc, catName, '', itemsList);
       });
     });
 
-    // 2. Клик по карточке с фото
     document.querySelectorAll('.card').forEach(card => {
       const img = card.querySelector('.card__img');
       const name = card.querySelector('.card__name');
@@ -413,8 +429,9 @@ function initUI() {
       if (img) {
         card.addEventListener('click', function(e) {
           if (e.target.tagName.toLowerCase() === 'a') return;
+          const fullSrc = img.dataset.full || img.src;
           openModal(
-            img.src,
+            fullSrc,
             name ? name.textContent : '',
             desc ? desc.textContent : '',
             null
@@ -433,4 +450,4 @@ function initUI() {
     lightbox.addEventListener('click', function(e) { if (e.target === lightbox) closeLightbox(); });
     document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && lightbox.classList.contains('is-open')) closeLightbox(); });
   }
-} 
+}
