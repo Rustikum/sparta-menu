@@ -1,6 +1,7 @@
 /* =========================================================
    script.js — СПАРТА ЛАУНЖ
-   С кэшированием, лоадером и текстом в лайтбоксе
+   Кликабельны только карточки с фото и общая обложка категории.
+   Строки без фото — статичны.
    ========================================================= */
 
 const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTX-6I2upryoFacmKoA8jaO1DrbMpbdNG_uGM-jNJsbJzzptfkI-YCQPkYZ2GCDFgNoL5NuEY0_tL7i/pub?output=csv";
@@ -10,8 +11,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const catsContainer = document.getElementById('catsContainer');
   const menuContainer = document.getElementById('menuContainer');
   
-  // 1. БЕРЕМ ИЗ КЭША
-  const cachedData = localStorage.getItem('spartaMenuCache');
+  const cachedData = localStorage.getItem('spartaMenuCache_v4');
   if (cachedData) {
     try {
       const menuData = JSON.parse(cachedData);
@@ -23,7 +23,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (loadingDiv) loadingDiv.innerHTML = '<div class="spinner"></div>';
   }
 
-  // 2. ЗАГРУЖАЕМ СВЕЖИЕ ДАННЫЕ
   fetch(CSV_URL, { cache: 'no-store' })
     .then(response => {
       if (!response.ok) throw new Error("Ошибка сети");
@@ -35,7 +34,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
       const menuData = parseCSV(csvText);
-      localStorage.setItem('spartaMenuCache', JSON.stringify(menuData));
+      localStorage.setItem('spartaMenuCache_v4', JSON.stringify(menuData));
       
       if (!cachedData) {
         renderMenu(menuData);
@@ -50,18 +49,36 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function escapeHTML(str) {
-  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
 }
 
-function getImageUrl(imageField) {
-  if (!imageField) return '';
-  if (imageField.includes('../')) return '';
-  if (imageField.startsWith('http')) {
-    const match = imageField.match(/(?:id=|\/d\/)([a-zA-Z0-9_-]+)/);
-    if (match && match[1]) return `https://drive.google.com/thumbnail?id=${match[1]}&sz=w2000`;
-    return imageField;
+function getImageInfo(imageField) {
+  if (!imageField) return { src: '', fallback: '' };
+
+  let raw = String(imageField).trim().replace(/^["']|["']$/g, '');
+  if (!raw || raw.includes('../')) return { src: '', fallback: '' };
+
+  if (raw.startsWith('http')) {
+    if (raw.includes('google.com') || raw.includes('googleusercontent.com')) {
+      const match = raw.match(/(?:id=|\/d\/)([a-zA-Z0-9_-]+)/);
+      if (match && match[1]) {
+        const id = match[1];
+        return {
+          src: `https://lh3.googleusercontent.com/d/${id}=w1200`,
+          fallback: `https://drive.google.com/thumbnail?id=${id}&sz=1200`
+        };
+      }
+    }
+    return { src: raw, fallback: '' };
   }
-  return `img/${imageField}`;
+
+  if (raw.startsWith('img/')) return { src: raw, fallback: '' };
+  return { src: `img/${raw}`, fallback: '' };
 }
 
 function parseCSV(text) {
@@ -98,7 +115,15 @@ function parseCSV(text) {
   for (let i = 1; i < result.length; i++) {
     const r = result[i];
     if (r.length >= 2 && (r[0] || r[1])) {
-      menuData.push({ category: r[0] || '', name: r[1] || '', price: r[2] || '', weight: r[3] || '', desc: r[4] || '', image: r[5] || '' });
+      const rawDesc = (r[4] || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      menuData.push({
+        category: r[0] || '',
+        name: r[1] || '',
+        price: r[2] || '',
+        weight: r[3] || '',
+        desc: rawDesc,
+        image: r[5] || ''
+      });
     }
   }
   return menuData;
@@ -120,55 +145,110 @@ function renderMenu(data) {
   });
 
   let catIndex = 0;
-  for (const [catName, items] of Object.entries(grouped)) {
+
+  for (const [catName, rawItems] of Object.entries(grouped)) {
     const catId = 'cat-' + catIndex++;
     const navLink = document.createElement('a');
     navLink.href = '#' + catId;
     navLink.textContent = catName;
     catsContainer.appendChild(navLink);
 
+    const itemsWithImg = rawItems.filter(it => getImageInfo(it.image).src);
+    const pureCoverIndex = rawItems.findIndex(it => {
+      const img = getImageInfo(it.image).src;
+      if (!img) return false;
+      const noPrice = !it.price.trim();
+      const isBannerName = /общ|обложк|баннер|фото/i.test(it.name);
+      return noPrice && (isBannerName || it.name.trim().toLowerCase() === catName.trim().toLowerCase());
+    });
+
+    let coverImg = '';
+    let displayItems = rawItems.slice();
+
+    if (pureCoverIndex !== -1) {
+      coverImg = getImageInfo(rawItems[pureCoverIndex].image).src;
+      displayItems.splice(pureCoverIndex, 1);
+    } else if (itemsWithImg.length === 1 && rawItems.length > 1) {
+      coverImg = getImageInfo(itemsWithImg[0].image).src;
+    }
+
     const section = document.createElement('section');
     section.className = 'cat';
     section.id = catId;
-    
+
     let html = `
       <div class="cat__head">
         <h2 class="cat__title">${escapeHTML(catName)}</h2>
-        <span class="cat__count">${items.length} поз.</span>
+        <span class="cat__count">${displayItems.length} поз.</span>
       </div>
     `;
 
-    items.forEach(item => {
-      const imageSrc = getImageUrl(item.image);
+    if (coverImg) {
+      html += `
+        <div class="cat__cover" data-cat="${escapeHTML(catName)}">
+          <img src="${coverImg}" alt="${escapeHTML(catName)}" loading="lazy" decoding="async"
+               onerror="this.closest('.cat__cover').style.display='none';">
+          <span class="cat__cover-badge">Нажмите, чтобы посмотреть все</span>
+        </div>
+      `;
+    }
+
+    displayItems.forEach(item => {
+      const imgInfo = getImageInfo(item.image);
       const safeName = escapeHTML(item.name);
       const safeDesc = escapeHTML(item.desc);
       const safePrice = escapeHTML(item.price);
       const safeWeight = escapeHTML(item.weight);
 
-      if (imageSrc) {
+      if (coverImg) {
+        // Строки под общей обложкой (Чай, Лимонады и т.д.) — НЕАКТИВНЫЕ
+        html += `
+          <div class="row" data-name="${safeName}" data-desc="${safeDesc}" data-weight="${safeWeight}" data-price="${safePrice}">
+            <div class="row__main">
+              <span class="row__name">${safeName}</span>
+              ${safeDesc ? `<span class="row__desc">${safeDesc}</span>` : ''}
+            </div>
+            ${safeWeight ? `<span class="row__weight">${safeWeight}</span>` : ''}
+            ${safePrice ? `<span class="row__price">${safePrice}</span>` : ''}
+          </div>
+        `;
+      } else if (imgInfo.src) {
+        // Карточка с фото — КЛИКАБЕЛЬНАЯ
+        const fallbackAttr = imgInfo.fallback ? `data-fallback="${imgInfo.fallback}"` : '';
         html += `
           <article class="card">
-            <img class="card__img" src="${imageSrc}" alt="${safeName}" loading="lazy" decoding="async">
+            <img class="card__img" src="${imgInfo.src}" ${fallbackAttr}
+                 alt="${safeName}" loading="lazy" decoding="async"
+                 onerror="if(this.dataset.fallback){this.src=this.dataset.fallback; delete this.dataset.fallback;}else{this.onerror=null; this.classList.add('card__img--error');}">
             <div class="card__body">
-              <div class="card__top"><h3 class="card__name">${safeName}</h3><span class="card__price">${safePrice}</span></div>
+              <div class="card__top">
+                <h3 class="card__name">${safeName}</h3>
+                ${safePrice ? `<span class="card__price">${safePrice}</span>` : ''}
+              </div>
               ${safeDesc ? `<p class="card__desc">${safeDesc}</p>` : ''}
               ${safeWeight ? `<div class="card__meta"><span class="card__weight">${safeWeight}</span></div>` : ''}
             </div>
           </article>
         `;
       } else {
+        // Обычная строка без фото — НЕАКТИВНАЯ
         html += `
           <div class="row">
-            <div class="row__main"><span class="row__name">${safeName}</span>${safeDesc ? `<span class="row__desc">${safeDesc}</span>` : ''}</div>
+            <div class="row__main">
+              <span class="row__name">${safeName}</span>
+              ${safeDesc ? `<span class="row__desc">${safeDesc}</span>` : ''}
+            </div>
             ${safeWeight ? `<span class="row__weight">${safeWeight}</span>` : ''}
-            <span class="row__price">${safePrice}</span>
+            ${safePrice ? `<span class="row__price">${safePrice}</span>` : ''}
           </div>
         `;
       }
     });
+
     section.innerHTML = html;
     menuContainer.appendChild(section);
   }
+
   initUI();
 }
 
@@ -237,51 +317,99 @@ function initUI() {
         if (catsContainer) {
           catsContainer.scrollTo({ left: this.offsetLeft - (catsContainer.offsetWidth / 2) + (this.offsetWidth / 2), behavior: 'smooth' });
         }
-        const offset = (topbar ? topbar.offsetHeight : 0) + (catsNav ? catsNav.offsetHeight : 0) + 10;
+        const offset = (topbar ? topbar.offsetHeight : 0) + (catsNav ? catsNav.offsetHeight : 0) + 12;
         window.scrollTo({ top: targetSection.getBoundingClientRect().top + window.scrollY - offset, behavior: 'smooth' });
       }
     });
   });
   setTimeout(updateActiveCategory, 100);
 
-  // ОБНОВЛЕННЫЙ ЛАЙТБОКС (с текстом)
+  // ЛАЙТБОКС
   const lightbox = document.getElementById('lightbox');
   const lightboxImg = document.getElementById('lightboxImg');
   const lightboxTitle = document.getElementById('lightboxTitle');
   const lightboxDesc = document.getElementById('lightboxDesc');
+  const lightboxList = document.getElementById('lightboxList');
   const lightboxClose = document.getElementById('lightboxClose');
 
-  if (lightbox && lightboxImg) {
+  if (lightbox && lightboxImg && lightboxTitle && lightboxDesc && lightboxList) {
+    
+    const openModal = (imgSrc, title, desc, itemsList) => {
+      if (imgSrc) {
+        lightboxImg.src = imgSrc;
+        lightboxImg.style.display = 'block';
+      } else {
+        lightboxImg.style.display = 'none';
+        lightboxImg.src = '';
+      }
+      lightboxTitle.textContent = title || '';
+      lightboxDesc.textContent = desc || '';
+      lightboxDesc.style.display = desc ? 'block' : 'none';
+
+      if (itemsList && itemsList.length) {
+        lightboxList.innerHTML = itemsList.map(it => `
+          <div class="lightbox__item">
+            <div class="lightbox__item-top">
+              <span class="lightbox__item-name">${escapeHTML(it.name)}</span>
+              ${it.price ? `<span class="lightbox__item-price">${escapeHTML(it.price)}</span>` : ''}
+            </div>
+            ${(it.weight || it.desc) ? `
+              <div class="lightbox__item-sub">
+                ${it.weight ? escapeHTML(it.weight) : ''}${it.weight && it.desc ? ' — ' : ''}${it.desc ? escapeHTML(it.desc) : ''}
+              </div>
+            ` : ''}
+          </div>
+        `).join('');
+      } else {
+        lightboxList.innerHTML = '';
+      }
+
+      lightbox.classList.add('is-open');
+      document.body.classList.add('lightbox-open');
+    };
+
+    // 1. Клик по общей обложке категории (Чай, Лимонады, Пиво и т.д.)
+    document.querySelectorAll('.cat__cover').forEach(cover => {
+      cover.addEventListener('click', function() {
+        const catName = this.dataset.cat;
+        const img = this.querySelector('img');
+        const section = this.closest('.cat');
+        const rows = section ? Array.from(section.querySelectorAll('.row')) : [];
+        const itemsList = rows.map(r => ({
+          name: r.dataset.name || '',
+          price: r.dataset.price || '',
+          weight: r.dataset.weight || '',
+          desc: r.dataset.desc || ''
+        })).filter(it => it.name);
+
+        openModal(img ? img.src : '', catName, '', itemsList);
+      });
+    });
+
+    // 2. Клик по карточке с фото (закуски, салаты, горячее)
     document.querySelectorAll('.card').forEach(card => {
       const img = card.querySelector('.card__img');
       const name = card.querySelector('.card__name');
       const desc = card.querySelector('.card__desc');
-
       if (img) {
         card.addEventListener('click', function(e) {
           if (e.target.tagName.toLowerCase() === 'a') return;
-          
-          lightboxImg.src = img.src; 
-          lightboxImg.alt = img.alt;
-          
-          // Передаем текст в лайтбокс
-          if (lightboxTitle && name) {
-            lightboxTitle.textContent = name.textContent;
-          }
-          if (lightboxDesc) {
-            lightboxDesc.textContent = desc ? desc.textContent : '';
-          }
-
-          lightbox.classList.add('is-open'); 
-          document.body.classList.add('lightbox-open');
+          openModal(
+            img.src,
+            name ? name.textContent : '',
+            desc ? desc.textContent : '',
+            null
+          );
         });
       }
     });
 
+    // ВАЖНО: строки .row больше не получают обработчик клика — они неактивны!
+
     const closeLightbox = () => {
       lightbox.classList.remove('is-open'); 
       document.body.classList.remove('lightbox-open');
-      setTimeout(() => { lightboxImg.src = ''; }, 300);
+      setTimeout(() => { lightboxImg.src = ''; }, 250);
     };
     
     if (lightboxClose) lightboxClose.addEventListener('click', closeLightbox);
