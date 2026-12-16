@@ -16,11 +16,10 @@
   <link rel="stylesheet" href="style.css">
 
   <style>
-    /* Стили для красивого лоадера */
     .spinner {
       width: 40px;
       height: 40px;
-      border: 4px solid rgba(201, 162, 74, 0.3);
+      border: 4px solid rgba(230, 184, 67, 0.3);
       border-top: 4px solid var(--gold);
       border-radius: 50%;
       animation: spin 1s linear infinite;
@@ -54,9 +53,7 @@
 
   <!-- ПАНЕЛЬ КАТЕГОРИЙ -->
   <nav class="cats" id="catsNav">
-    <div class="container cats__inner" id="catsContainer">
-      <!-- Заполняется из скрипта -->
-    </div>
+    <div class="container cats__inner" id="catsContainer"></div>
   </nav>
 
   <!-- ОСНОВНОЙ КОНТЕНТ -->
@@ -78,14 +75,15 @@
     </div>
   </footer>
 
-  <!-- ЛАЙТБОКС (ОБНОВЛЕННЫЙ) -->
+  <!-- ЛАЙТБОКС -->
   <div class="lightbox" id="lightbox">
     <span class="lightbox__close" id="lightboxClose">&times;</span>
     <div class="lightbox__content">
       <img class="lightbox__img" id="lightboxImg" src="" alt="Просмотр фото">
-      <div class="lightbox__info" id="lightboxInfo">
+      <div class="lightbox__info">
         <h3 class="lightbox__title" id="lightboxTitle"></h3>
         <p class="lightbox__desc" id="lightboxDesc"></p>
+        <div class="lightbox__list" id="lightboxList"></div>
       </div>
     </div>
   </div>
