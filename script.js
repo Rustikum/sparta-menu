@@ -1,19 +1,15 @@
 /* =========================================================
    script.js — СПАРТА ЛАУНЖ
-   Оптимизация загрузки картинок на iOS/Android:
-   - перерисовка при обновлении таблицы
-   - lh3 (быстро) → Drive thumbnail (надёжно) → 2 ретрая
-   - мгновенный лайтбокс из миниатюры + фоновая подгрузка full
-   - предзагрузка при касании/наведении
+   Оптимизация загрузки картинок + без общей обложки в «Напитках»
    ========================================================= */
 
 const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTX-6I2upryoFacmKoA8jaO1DrbMpbdNG_uGM-jNJsbJzzptfkI-YCQPkYZ2GCDFgNoL5NuEY0_tL7i/pub?output=csv";
 
-const COVER_ALLOWED = ['чай', 'чай авторский', 'лимонады', 'напитки', 'пиво', 'кофе', 'снеки'];
+// Общая фотография категории разрешена только для этих категорий
+const COVER_ALLOWED = ['чай', 'чай авторский', 'лимонады', 'пиво', 'кофе', 'снеки'];
 
-const MENU_CACHE_KEY = 'spartaMenuCache_v9';
+const MENU_CACHE_KEY = 'spartaMenuCache_v10';
 
-// Размеры под мобильные: меньше вес, выше скорость
 const IMG_SIZES = { thumb: 240, cover: 700, full: 1200 };
 
 let modalToken = 0;
@@ -26,7 +22,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (!catsContainer || !menuContainer) return;
 
-  // Чистим старые ключи кэша
   try {
     Object.keys(localStorage).forEach(k => {
       if (k.startsWith('spartaMenuCache') && k !== MENU_CACHE_KEY) {
@@ -35,7 +30,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   } catch (e) {}
 
-  // Единый перехват ошибок картинок внутри меню
   menuContainer.addEventListener('error', handleMenuImageError, true);
 
   const cachedRaw = localStorage.getItem(MENU_CACHE_KEY);
@@ -63,7 +57,6 @@ document.addEventListener('DOMContentLoaded', () => {
       const menuData = parseCSV(csvText);
       const newRaw = JSON.stringify(menuData);
 
-      // Если данные изменились (или кэша не было) — сохраняем и перерисовываем
       if (newRaw !== cachedRaw) {
         try {
           localStorage.setItem(MENU_CACHE_KEY, newRaw);
@@ -93,7 +86,6 @@ function escapeHTML(str) {
     .replace(/'/g, '&#039;');
 }
 
-// Возвращает быстрый и запасной URL + полноразмерные варианты
 function getImageInfo(imageField, size = 'thumb') {
   if (!imageField) return { src: '', fallback: '', full: '', fullFallback: '' };
 
@@ -109,9 +101,7 @@ function getImageInfo(imageField, size = 'thumb') {
       if (match && match[1]) {
         const id = match[1];
         return {
-          // Основной: прямой CDN-адрес (быстро, долгий кэш браузера)
           src: `https://lh3.googleusercontent.com/d/${id}=w${w}`,
-          // Запасной: Drive thumbnail (работает даже для только что загруженных файлов)
           fallback: `https://drive.google.com/thumbnail?id=${id}&sz=w${w}`,
           full: `https://lh3.googleusercontent.com/d/${id}=w${wFull}`,
           fullFallback: `https://drive.google.com/thumbnail?id=${id}&sz=w${wFull}`
@@ -120,11 +110,9 @@ function getImageInfo(imageField, size = 'thumb') {
       return { src: '', fallback: '', full: '', fullFallback: '' };
     }
 
-    // Внешняя обычная ссылка
     return { src: raw, fallback: '', full: raw, fullFallback: '' };
   }
 
-  // Локальный файл из папки img/
   const path = raw.startsWith('img/') ? raw : `img/${raw}`;
   return { src: path, fallback: '', full: path, fullFallback: '' };
 }
@@ -180,14 +168,12 @@ function parseCSV(text) {
   return menuData;
 }
 
-// Обработчик ошибок изображений: fallback → 2 ретрая → аккуратно скрыть
 function handleMenuImageError(event) {
   const img = event.target;
   if (!img || img.tagName !== 'IMG' || !img.closest('#menuContainer')) return;
 
   const stage = img.dataset.stage || '0';
 
-  // Первая ошибка: пробуем запасной Drive thumbnail
   if (stage === '0') {
     const fb = img.dataset.fallback;
     if (fb && img.src !== fb) {
@@ -197,7 +183,6 @@ function handleMenuImageError(event) {
     }
   }
 
-  // Вторая/последующие ошибки: до 2 повторов с задержкой
   const retries = parseInt(img.dataset.retries || '0', 10);
   if (retries < 2) {
     img.dataset.retries = String(retries + 1);
@@ -211,12 +196,10 @@ function handleMenuImageError(event) {
     return;
   }
 
-  // Окончательная ошибка: скрываем картинку без знака «?»
   img.classList.add('card__img--error');
   if (img.classList.contains('card__img')) {
     img.classList.add('is-loaded');
   } else {
-    // Обложка категории
     img.style.display = 'none';
   }
 }
@@ -370,7 +353,6 @@ function renderMenu(data) {
   initUI();
 }
 
-// Предзагрузка полноразмерного фото при касании/наведении
 function warmFullImage(containerEl) {
   const img = containerEl.querySelector('img');
   if (!img) return;
@@ -382,7 +364,6 @@ function warmFullImage(containerEl) {
 }
 
 function initUI() {
-  // Снимаем слушатели с прошлого рендера
   uiCleanups.forEach(fn => fn());
   uiCleanups = [];
 
@@ -503,7 +484,6 @@ function initUI() {
         }
       };
 
-      // Тихо подгружаем полноразмерное фото и подменяем, когда загрузится
       const targetFull = fullFast || fullSlow;
       if (targetFull) {
         const loader = new Image();
@@ -550,7 +530,6 @@ function initUI() {
       document.body.classList.add('lightbox-open');
     };
 
-    // Клики по обложкам
     document.querySelectorAll('.cat__cover').forEach(cover => {
       addListener(cover, 'touchstart', () => warmFullImage(cover), { passive: true });
       addListener(cover, 'pointerenter', () => warmFullImage(cover));
@@ -585,7 +564,6 @@ function initUI() {
       });
     });
 
-    // Клики по карточкам с фото
     document.querySelectorAll('.card').forEach(card => {
       addListener(card, 'touchstart', () => warmFullImage(card), { passive: true });
       addListener(card, 'pointerenter', () => warmFullImage(card));
