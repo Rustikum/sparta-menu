@@ -1,59 +1,84 @@
 /* =========================================================
    script.js — СПАРТА ЛАУНЖ
-   Без Service Worker и без массовой предзагрузки.
-   Надёжная загрузка с Google Диска + защита от «?» на iOS.
+   Оптимизация загрузки картинок на iOS/Android:
+   - перерисовка при обновлении таблицы
+   - lh3 (быстро) → Drive thumbnail (надёжно) → 2 ретрая
+   - мгновенный лайтбокс из миниатюры + фоновая подгрузка full
+   - предзагрузка при касании/наведении
    ========================================================= */
 
 const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTX-6I2upryoFacmKoA8jaO1DrbMpbdNG_uGM-jNJsbJzzptfkI-YCQPkYZ2GCDFgNoL5NuEY0_tL7i/pub?output=csv";
 
 const COVER_ALLOWED = ['чай', 'чай авторский', 'лимонады', 'напитки', 'пиво', 'кофе', 'снеки'];
 
+const MENU_CACHE_KEY = 'spartaMenuCache_v9';
+
+// Размеры под мобильные: меньше вес, выше скорость
+const IMG_SIZES = { thumb: 240, cover: 700, full: 1200 };
+
+let modalToken = 0;
+let uiCleanups = [];
+
 document.addEventListener('DOMContentLoaded', () => {
   const loadingDiv = document.getElementById('loading');
   const catsContainer = document.getElementById('catsContainer');
   const menuContainer = document.getElementById('menuContainer');
-  
-  // Сброс старых ключей кэша, чтобы не тянулись битые ссылки от прошлых версий
+
+  if (!catsContainer || !menuContainer) return;
+
+  // Чистим старые ключи кэша
   try {
     Object.keys(localStorage).forEach(k => {
-      if (k.startsWith('spartaMenuCache') && k !== 'spartaMenuCache_v8') {
+      if (k.startsWith('spartaMenuCache') && k !== MENU_CACHE_KEY) {
         localStorage.removeItem(k);
       }
     });
   } catch (e) {}
 
-  const cachedData = localStorage.getItem('spartaMenuCache_v8');
-  if (cachedData) {
+  // Единый перехват ошибок картинок внутри меню
+  menuContainer.addEventListener('error', handleMenuImageError, true);
+
+  const cachedRaw = localStorage.getItem(MENU_CACHE_KEY);
+  if (cachedRaw) {
     try {
-      const menuData = JSON.parse(cachedData);
-      renderMenu(menuData);
+      renderMenu(JSON.parse(cachedRaw));
     } catch (e) {
-      console.error("Ошибка кэша", e);
+      console.error('Ошибка кэша', e);
     }
-  } else {
-    if (loadingDiv) loadingDiv.innerHTML = '<div class="spinner"></div>';
+  } else if (loadingDiv) {
+    loadingDiv.innerHTML = '<div class="spinner"></div>';
   }
 
   fetch(CSV_URL, { cache: 'no-store' })
     .then(response => {
-      if (!response.ok) throw new Error("Ошибка сети");
+      if (!response.ok) throw new Error('Ошибка сети: ' + response.status);
       return response.text();
     })
     .then(csvText => {
-      if (csvText.includes("<!DOCTYPE html>")) {
+      if (csvText.includes('<!DOCTYPE html>')) {
         alert("ОШИБКА: Вы опубликовали таблицу как 'Веб-страницу'. Нужно выбрать формат CSV!");
         return;
       }
+
       const menuData = parseCSV(csvText);
-      localStorage.setItem('spartaMenuCache_v8', JSON.stringify(menuData));
-      
-      if (!cachedData) {
+      const newRaw = JSON.stringify(menuData);
+
+      // Если данные изменились (или кэша не было) — сохраняем и перерисовываем
+      if (newRaw !== cachedRaw) {
+        try {
+          localStorage.setItem(MENU_CACHE_KEY, newRaw);
+        } catch (e) {}
+
+        const prevScroll = window.scrollY;
         renderMenu(menuData);
+        if (prevScroll > 0) {
+          window.scrollTo(0, prevScroll);
+        }
       }
     })
     .catch(error => {
-      console.error("ОШИБКА:", error);
-      if (!cachedData && loadingDiv) {
+      console.error('ОШИБКА:', error);
+      if (!cachedRaw && loadingDiv) {
         loadingDiv.innerHTML = 'Не удалось загрузить меню. Проверьте интернет.';
       }
     });
@@ -68,16 +93,15 @@ function escapeHTML(str) {
     .replace(/'/g, '&#039;');
 }
 
-// Только drive.google.com/thumbnail — стабильно работает на iOS и в РФ
+// Возвращает быстрый и запасной URL + полноразмерные варианты
 function getImageInfo(imageField, size = 'thumb') {
-  if (!imageField) return { src: '', full: '' };
+  if (!imageField) return { src: '', fallback: '', full: '', fullFallback: '' };
 
   let raw = String(imageField).trim().replace(/^["']|["']$/g, '');
-  if (!raw || raw.includes('../')) return { src: '', full: '' };
+  if (!raw || raw.includes('../')) return { src: '', fallback: '', full: '', fullFallback: '' };
 
-  const sizes = { thumb: 300, cover: 800, full: 1600 };
-  const w = sizes[size] || sizes.thumb;
-  const wFull = sizes.full;
+  const w = IMG_SIZES[size] || IMG_SIZES.thumb;
+  const wFull = IMG_SIZES.full;
 
   if (raw.startsWith('http')) {
     if (raw.includes('google.com') || raw.includes('googleusercontent.com')) {
@@ -85,17 +109,24 @@ function getImageInfo(imageField, size = 'thumb') {
       if (match && match[1]) {
         const id = match[1];
         return {
-          src: `https://drive.google.com/thumbnail?id=${id}&sz=w${w}`,
-          full: `https://drive.google.com/thumbnail?id=${id}&sz=w${wFull}`
+          // Основной: прямой CDN-адрес (быстро, долгий кэш браузера)
+          src: `https://lh3.googleusercontent.com/d/${id}=w${w}`,
+          // Запасной: Drive thumbnail (работает даже для только что загруженных файлов)
+          fallback: `https://drive.google.com/thumbnail?id=${id}&sz=w${w}`,
+          full: `https://lh3.googleusercontent.com/d/${id}=w${wFull}`,
+          fullFallback: `https://drive.google.com/thumbnail?id=${id}&sz=w${wFull}`
         };
       }
-      return { src: '', full: '' };
+      return { src: '', fallback: '', full: '', fullFallback: '' };
     }
-    return { src: raw, full: raw };
+
+    // Внешняя обычная ссылка
+    return { src: raw, fallback: '', full: raw, fullFallback: '' };
   }
 
+  // Локальный файл из папки img/
   const path = raw.startsWith('img/') ? raw : `img/${raw}`;
-  return { src: path, full: path };
+  return { src: path, fallback: '', full: path, fullFallback: '' };
 }
 
 function parseCSV(text) {
@@ -109,7 +140,7 @@ function parseCSV(text) {
     const char = text[i];
     const nextChar = text[i + 1];
     if (char === '"') {
-      if (inQuotes && nextChar === '"') { currentVal += '"'; i++; } 
+      if (inQuotes && nextChar === '"') { currentVal += '"'; i++; }
       else { inQuotes = !inQuotes; }
     } else if (char === ',' && !inQuotes) {
       row.push(currentVal.trim());
@@ -126,7 +157,10 @@ function parseCSV(text) {
       currentVal += char;
     }
   }
-  if (currentVal || row.length > 0) { row.push(currentVal.trim()); result.push(row); }
+  if (currentVal || row.length > 0) {
+    row.push(currentVal.trim());
+    result.push(row);
+  }
 
   const menuData = [];
   for (let i = 1; i < result.length; i++) {
@@ -144,6 +178,47 @@ function parseCSV(text) {
     }
   }
   return menuData;
+}
+
+// Обработчик ошибок изображений: fallback → 2 ретрая → аккуратно скрыть
+function handleMenuImageError(event) {
+  const img = event.target;
+  if (!img || img.tagName !== 'IMG' || !img.closest('#menuContainer')) return;
+
+  const stage = img.dataset.stage || '0';
+
+  // Первая ошибка: пробуем запасной Drive thumbnail
+  if (stage === '0') {
+    const fb = img.dataset.fallback;
+    if (fb && img.src !== fb) {
+      img.dataset.stage = '1';
+      img.src = fb;
+      return;
+    }
+  }
+
+  // Вторая/последующие ошибки: до 2 повторов с задержкой
+  const retries = parseInt(img.dataset.retries || '0', 10);
+  if (retries < 2) {
+    img.dataset.retries = String(retries + 1);
+    const base = img.dataset.fallback || img.src;
+    const delay = retries === 0 ? 1200 : 3000;
+    const retryUrl = base + (base.includes('?') ? '&' : '?') + '_r=' + Date.now();
+
+    setTimeout(() => {
+      if (img.isConnected) img.src = retryUrl;
+    }, delay);
+    return;
+  }
+
+  // Окончательная ошибка: скрываем картинку без знака «?»
+  img.classList.add('card__img--error');
+  if (img.classList.contains('card__img')) {
+    img.classList.add('is-loaded');
+  } else {
+    // Обложка категории
+    img.style.display = 'none';
+  }
 }
 
 function renderMenu(data) {
@@ -211,13 +286,18 @@ function renderMenu(data) {
     `;
 
     if (coverInfo && coverInfo.src) {
-      const fullAttr = coverInfo.full ? `data-full="${coverInfo.full}"` : '';
       html += `
         <div class="cat__cover" data-cat="${escapeHTML(catName)}">
-          <img src="${coverInfo.src}" ${fullAttr} referrerpolicy="no-referrer"
-               alt="${escapeHTML(catName)}" loading="${isFirstCat ? 'eager' : 'lazy'}" decoding="async"
-               onload="this.classList.add('is-loaded')"
-               onerror="this.onerror=null; this.style.display='none';">
+          <img src="${escapeHTML(coverInfo.src)}"
+               data-fallback="${escapeHTML(coverInfo.fallback)}"
+               data-full="${escapeHTML(coverInfo.full)}"
+               data-full-fallback="${escapeHTML(coverInfo.fullFallback)}"
+               referrerpolicy="no-referrer"
+               alt="${escapeHTML(catName)}"
+               loading="${isFirstCat ? 'eager' : 'lazy'}"
+               decoding="async"
+               ${isFirstCat ? 'fetchpriority="high"' : ''}
+               onload="this.classList.add('is-loaded')">
           <span class="cat__cover-badge">Нажмите, чтобы посмотреть все</span>
         </div>
       `;
@@ -242,16 +322,22 @@ function renderMenu(data) {
           </div>
         `;
       } else if (imgInfo.src) {
-        const fullAttr = imgInfo.full ? `data-full="${imgInfo.full}"` : '';
         const loading = isFirstCat && idx < 4 ? 'eager' : 'lazy';
+        const priorityAttr = isFirstCat && idx < 2 ? 'fetchpriority="high"' : '';
         html += `
           <article class="card">
             <div class="card__thumb">
-              <img class="card__img" src="${imgInfo.src}" ${fullAttr}
+              <img class="card__img"
+                   src="${escapeHTML(imgInfo.src)}"
+                   data-fallback="${escapeHTML(imgInfo.fallback)}"
+                   data-full="${escapeHTML(imgInfo.full)}"
+                   data-full-fallback="${escapeHTML(imgInfo.fullFallback)}"
                    referrerpolicy="no-referrer"
-                   alt="${safeName}" loading="${loading}" decoding="async"
-                   onload="this.classList.add('is-loaded')"
-                   onerror="this.onerror=null; this.classList.add('card__img--error');">
+                   alt="${safeName}"
+                   loading="${loading}"
+                   decoding="async"
+                   ${priorityAttr}
+                   onload="this.classList.add('is-loaded')">
             </div>
             <div class="card__body">
               <div class="card__top">
@@ -284,7 +370,27 @@ function renderMenu(data) {
   initUI();
 }
 
+// Предзагрузка полноразмерного фото при касании/наведении
+function warmFullImage(containerEl) {
+  const img = containerEl.querySelector('img');
+  if (!img) return;
+  const fullUrl = img.dataset.full;
+  if (!fullUrl || img.dataset.warmed) return;
+  img.dataset.warmed = '1';
+  const pre = new Image();
+  pre.src = fullUrl;
+}
+
 function initUI() {
+  // Снимаем слушатели с прошлого рендера
+  uiCleanups.forEach(fn => fn());
+  uiCleanups = [];
+
+  function addListener(target, type, handler, options) {
+    target.addEventListener(type, handler, options);
+    uiCleanups.push(() => target.removeEventListener(type, handler, options));
+  }
+
   const catLinks = document.querySelectorAll('.cats a');
   const sections = document.querySelectorAll('.cat');
   const catsContainer = document.querySelector('.cats__inner');
@@ -329,15 +435,18 @@ function initUI() {
   };
 
   let ticking = false;
-  window.addEventListener('scroll', () => {
+  addListener(window, 'scroll', () => {
     if (!ticking) {
-      window.requestAnimationFrame(() => { updateActiveCategory(); ticking = false; });
+      window.requestAnimationFrame(() => {
+        updateActiveCategory();
+        ticking = false;
+      });
       ticking = true;
     }
   }, { passive: true });
 
   catLinks.forEach(link => {
-    link.addEventListener('click', function(e) {
+    addListener(link, 'click', function(e) {
       e.preventDefault();
       const targetSection = document.querySelector(this.getAttribute('href'));
       if (targetSection) {
@@ -347,14 +456,22 @@ function initUI() {
         catLinks.forEach(l => l.classList.remove('is-active'));
         this.classList.add('is-active');
         if (catsContainer) {
-          catsContainer.scrollTo({ left: this.offsetLeft - (catsContainer.offsetWidth / 2) + (this.offsetWidth / 2), behavior: 'smooth' });
+          catsContainer.scrollTo({
+            left: this.offsetLeft - (catsContainer.offsetWidth / 2) + (this.offsetWidth / 2),
+            behavior: 'smooth'
+          });
         }
         const offset = (topbar ? topbar.offsetHeight : 0) + (catsNav ? catsNav.offsetHeight : 0) + 12;
-        window.scrollTo({ top: targetSection.getBoundingClientRect().top + window.scrollY - offset, behavior: 'smooth' });
+        window.scrollTo({
+          top: targetSection.getBoundingClientRect().top + window.scrollY - offset,
+          behavior: 'smooth'
+        });
       }
     });
   });
-  setTimeout(updateActiveCategory, 100);
+
+  const initTimer = setTimeout(updateActiveCategory, 100);
+  uiCleanups.push(() => clearTimeout(initTimer));
 
   // ЛАЙТБОКС
   const lightbox = document.getElementById('lightbox');
@@ -365,19 +482,48 @@ function initUI() {
   const lightboxClose = document.getElementById('lightboxClose');
 
   if (lightbox && lightboxImg && lightboxTitle && lightboxDesc && lightboxList) {
-    
-    const openModal = (imgSrc, title, desc, itemsList) => {
-      if (imgSrc) {
+
+    const openModal = ({ thumbSrc, thumbFallback, fullFast, fullSlow, title, desc, itemsList }) => {
+      const token = ++modalToken;
+
+      if (thumbSrc) {
         lightboxImg.style.display = 'block';
-        lightboxImg.src = imgSrc;
-        lightboxImg.onerror = function() {
-          lightboxImg.onerror = null;
-          lightboxImg.style.display = 'none';
-        };
+        lightboxImg.src = thumbSrc;
       } else {
         lightboxImg.style.display = 'none';
         lightboxImg.src = '';
       }
+
+      lightboxImg.onerror = function() {
+        lightboxImg.onerror = null;
+        if (thumbFallback && lightboxImg.src !== thumbFallback) {
+          lightboxImg.src = thumbFallback;
+        } else {
+          lightboxImg.style.display = 'none';
+        }
+      };
+
+      // Тихо подгружаем полноразмерное фото и подменяем, когда загрузится
+      const targetFull = fullFast || fullSlow;
+      if (targetFull) {
+        const loader = new Image();
+        let triedFallback = false;
+        loader.onload = () => {
+          if (token !== modalToken) return;
+          lightboxImg.onerror = null;
+          lightboxImg.style.display = 'block';
+          lightboxImg.src = loader.src;
+        };
+        loader.onerror = () => {
+          if (token !== modalToken) return;
+          if (!triedFallback && fullSlow && loader.src !== fullSlow) {
+            triedFallback = true;
+            loader.src = fullSlow;
+          }
+        };
+        loader.src = targetFull;
+      }
+
       lightboxTitle.textContent = title || '';
       lightboxDesc.textContent = desc || '';
       lightboxDesc.style.display = desc ? 'block' : 'none';
@@ -404,11 +550,20 @@ function initUI() {
       document.body.classList.add('lightbox-open');
     };
 
+    // Клики по обложкам
     document.querySelectorAll('.cat__cover').forEach(cover => {
-      cover.addEventListener('click', function() {
+      addListener(cover, 'touchstart', () => warmFullImage(cover), { passive: true });
+      addListener(cover, 'pointerenter', () => warmFullImage(cover));
+
+      addListener(cover, 'click', function() {
         const catName = this.dataset.cat;
         const img = this.querySelector('img');
-        const fullSrc = (img && img.dataset.full) || (img && img.src) || '';
+        const failed = !img || img.style.display === 'none';
+        const thumbSrc = failed ? '' : (img.currentSrc || img.src || '');
+        const thumbFallback = img && img.dataset.fallback ? img.dataset.fallback : '';
+        const fullFast = img && img.dataset.full ? img.dataset.full : '';
+        const fullSlow = img && img.dataset.fullFallback ? img.dataset.fullFallback : '';
+
         const section = this.closest('.cat');
         const rows = section ? Array.from(section.querySelectorAll('.row')) : [];
         const itemsList = rows.map(r => ({
@@ -418,36 +573,63 @@ function initUI() {
           desc: r.dataset.desc || ''
         })).filter(it => it.name);
 
-        openModal(fullSrc, catName, '', itemsList);
+        openModal({
+          thumbSrc,
+          thumbFallback,
+          fullFast,
+          fullSlow,
+          title: catName,
+          desc: '',
+          itemsList
+        });
       });
     });
 
+    // Клики по карточкам с фото
     document.querySelectorAll('.card').forEach(card => {
+      addListener(card, 'touchstart', () => warmFullImage(card), { passive: true });
+      addListener(card, 'pointerenter', () => warmFullImage(card));
+
       const img = card.querySelector('.card__img');
       const name = card.querySelector('.card__name');
       const desc = card.querySelector('.card__desc');
       if (img) {
-        card.addEventListener('click', function(e) {
+        addListener(card, 'click', function(e) {
           if (e.target.tagName.toLowerCase() === 'a') return;
-          const fullSrc = img.dataset.full || img.src;
-          openModal(
-            fullSrc,
-            name ? name.textContent : '',
-            desc ? desc.textContent : '',
-            null
-          );
+
+          const failed = img.classList.contains('card__img--error');
+          const thumbSrc = failed ? '' : (img.currentSrc || img.src || '');
+          const thumbFallback = img.dataset.fallback || '';
+          const fullFast = img.dataset.full || '';
+          const fullSlow = img.dataset.fullFallback || '';
+
+          openModal({
+            thumbSrc,
+            thumbFallback,
+            fullFast,
+            fullSlow,
+            title: name ? name.textContent : '',
+            desc: desc ? desc.textContent : '',
+            itemsList: null
+          });
         });
       }
     });
 
     const closeLightbox = () => {
-      lightbox.classList.remove('is-open'); 
+      modalToken++;
+      lightbox.classList.remove('is-open');
       document.body.classList.remove('lightbox-open');
+      lightboxImg.onerror = null;
       setTimeout(() => { lightboxImg.src = ''; }, 250);
     };
-    
-    if (lightboxClose) lightboxClose.addEventListener('click', closeLightbox);
-    lightbox.addEventListener('click', function(e) { if (e.target === lightbox) closeLightbox(); });
-    document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && lightbox.classList.contains('is-open')) closeLightbox(); });
+
+    if (lightboxClose) addListener(lightboxClose, 'click', closeLightbox);
+    addListener(lightbox, 'click', function(e) {
+      if (e.target === lightbox) closeLightbox();
+    });
+    addListener(document, 'keydown', function(e) {
+      if (e.key === 'Escape' && lightbox.classList.contains('is-open')) closeLightbox();
+    });
   }
 }
