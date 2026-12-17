@@ -1,14 +1,24 @@
 /* =========================================================
    script.js — СПАРТА ЛАУНЖ
-   Общая обложка для пива (как у чая) + оптимизация загрузки
+   Общая обложка для пива, чая, авторского чая и др. + оптимизация
    ========================================================= */
 
 const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTX-6I2upryoFacmKoA8jaO1DrbMpbdNG_uGM-jNJsbJzzptfkI-YCQPkYZ2GCDFgNoL5NuEY0_tL7i/pub?output=csv";
 
 // Категории (по ключевому слову), где допускается одна общая фотография
-const COVER_KEYWORDS = ['чай', 'лимонад', 'пиво', 'кофе', 'снек'];
+const COVER_KEYWORDS = [
+  'чай',
+  'чай авторский',
+  'соусы',
+  'лимонад',
+  'напитки',
+  'напиток',
+  'пиво',
+  'кофе',
+  'снек'
+];
 
-const MENU_CACHE_KEY = 'spartaMenuCache_v11';
+const MENU_CACHE_KEY = 'spartaMenuCache_v12';
 
 const IMG_SIZES = { thumb: 240, cover: 700, full: 1200 };
 
