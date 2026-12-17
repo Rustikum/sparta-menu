@@ -1,14 +1,14 @@
 /* =========================================================
    script.js — СПАРТА ЛАУНЖ
-   Оптимизация загрузки картинок + без общей обложки в «Напитках»
+   Общая обложка для пива (как у чая) + оптимизация загрузки
    ========================================================= */
 
 const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTX-6I2upryoFacmKoA8jaO1DrbMpbdNG_uGM-jNJsbJzzptfkI-YCQPkYZ2GCDFgNoL5NuEY0_tL7i/pub?output=csv";
 
-// Общая фотография категории разрешена только для этих категорий
-const COVER_ALLOWED = ['чай', 'чай авторский', 'лимонады', 'пиво', 'кофе', 'снеки'];
+// Категории (по ключевому слову), где допускается одна общая фотография
+const COVER_KEYWORDS = ['чай', 'лимонад', 'пиво', 'кофе', 'снек'];
 
-const MENU_CACHE_KEY = 'spartaMenuCache_v10';
+const MENU_CACHE_KEY = 'spartaMenuCache_v11';
 
 const IMG_SIZES = { thumb: 240, cover: 700, full: 1200 };
 
@@ -232,8 +232,10 @@ function renderMenu(data) {
     catsContainer.appendChild(navLink);
 
     const catLower = catName.trim().toLowerCase();
+    const hasCoverKeyword = COVER_KEYWORDS.some(kw => catLower.includes(kw));
     const itemsWithImg = rawItems.filter(it => getImageInfo(it.image, 'thumb').src);
 
+    // Явная строка-обложка (без цены)
     const pureCoverIndex = rawItems.findIndex(it => {
       const img = getImageInfo(it.image, 'thumb').src;
       if (!img) return false;
@@ -249,11 +251,8 @@ function renderMenu(data) {
     if (pureCoverIndex !== -1) {
       coverInfo = getImageInfo(rawItems[pureCoverIndex].image, 'cover');
       displayItems.splice(pureCoverIndex, 1);
-    } else if (
-      COVER_ALLOWED.includes(catLower) &&
-      itemsWithImg.length === 1 &&
-      rawItems.length > 1
-    ) {
+    } else if (hasCoverKeyword && itemsWithImg.length >= 1 && rawItems.length > 1) {
+      // Берём первую попавшуюся картинку в категории как общую обложку
       coverInfo = getImageInfo(itemsWithImg[0].image, 'cover');
     }
 
